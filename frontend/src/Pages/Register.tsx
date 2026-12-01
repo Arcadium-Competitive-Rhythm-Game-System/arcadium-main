@@ -109,6 +109,7 @@ export default function Register() {
 
     return (
         <div className="min-h-screen flex items-center justify-center">
+            <title>Arcadium | Register</title>
             <form className="lg:w-1/4 w-5/6">
                 <Fieldset className="space-y-8">
                     <Legend className="text-4xl font-bold">Register</Legend>

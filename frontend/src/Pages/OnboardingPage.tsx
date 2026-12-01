@@ -51,7 +51,7 @@ export default function OnboardingPage() {
         if (phase === 0) {
             return (
                 <div>
-
+                    <title>Arcadium | Onboarding</title>
                     <BokutachiKey onConfirmed={() => setPhase(phase+1)} className="lg:w-1/2 mx-auto" />
                     
                     <div className="mt-5 lg:w-1/2 mx-auto">

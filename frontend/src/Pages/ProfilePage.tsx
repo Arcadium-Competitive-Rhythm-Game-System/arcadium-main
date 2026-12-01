@@ -57,6 +57,7 @@ export default function ProfilePage() {
 
     return (
         <div className="flex flex-col gap-5 mx-auto w-7/8 lg:w-1/2 mt-10">
+            <title>{`Arcadium | ${profile?.generic.display_name ?? "Profile"}'s Profile`}</title>
             <ProfileHeader
             displayName={profile.generic.display_name}
             date={profile.generic.join_date}

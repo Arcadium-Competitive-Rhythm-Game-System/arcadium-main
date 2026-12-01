@@ -137,6 +137,7 @@ export default function SettingsPage() {
 
     return (
         <div className="flex flex-col w-7/8 lg:w-1/2 mx-auto">
+            <title>Arcadium | Settings</title>
             <p className="font-archivo text-subtext tracking-[0.2em] text-xl mt-2">Settings</p>
 
             <ForegroundCard className="mt-5">
