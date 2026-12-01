@@ -8,12 +8,11 @@ import CreateNewAPIKey from "../assets/onboarding_assets/tachi_create_key.png";
 import CreateAPIKey from "../assets/onboarding_assets/tachi_create_key_2.png";
 import MyIntegrations from "../assets/onboarding_assets/tachi_my_integrations.png";
 import BokutachiKey from "../Components/General/BokutachiKey";
+import GettingSongs from "../Components/General/GettingSongs";
+import MatchTables from "../Components/General/MatchTables";
 import { useAuth } from "../hooks/useAuth";
 import { api } from "../util/helpers";
 import type { User } from "../util/NetworkModels";
-import QuickSetup from "./QuickSetup";
-import GettingSongs from "../Components/General/GettingSongs";
-import MatchTables from "../Components/General/MatchTables";
 
 export default function OnboardingPage() {
 
@@ -52,7 +51,7 @@ export default function OnboardingPage() {
         if (phase === 0) {
             return (
                 <div>
-
+                    <title>Arcadium | Onboarding</title>
                     <BokutachiKey onConfirmed={() => setPhase(phase+1)} className="lg:w-1/2 mx-auto" />
                     
                     <div className="mt-5 lg:w-1/2 mx-auto">

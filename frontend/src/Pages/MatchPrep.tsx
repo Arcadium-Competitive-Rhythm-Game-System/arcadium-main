@@ -209,6 +209,7 @@ export default function MatchPrep() {
 
     return (
         <div key={location.pathname} className="flex-1 flex w-5/6 mx-auto lg:w-auto items-center justify-center mt-5">
+            <title>Arcadium | Match Preparation</title>
             <div className="flex flex-col">
                 <div>
                     <p className="font-archivo text-subtext uppercase tracking-[0.2em]">{games[game]} {playtypeCorrect[playtype]} &middot; {ladderCorrect[ladder]}</p>
