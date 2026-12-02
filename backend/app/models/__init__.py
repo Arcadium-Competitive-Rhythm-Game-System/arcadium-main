@@ -10,6 +10,7 @@ from app.models.users import (
     UserAvoidedChart,
     UserIdentity,
     UserSession,
+    UserChart
 )
 
 __all__ = [
@@ -26,5 +27,6 @@ __all__ = [
     "User",
     "UserAvoidedChart",
     "UserIdentity",
-    "UserSession"
+    "UserSession",
+    "UserChart"
     ]

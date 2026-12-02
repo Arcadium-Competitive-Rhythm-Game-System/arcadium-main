@@ -1,12 +1,16 @@
-from fastapi import APIRouter, HTTPException, status
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import APIRouter, Form, HTTPException, UploadFile, status
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.dependencies import CurrentUser, DbSession
 from app.api.routes.users.responses import build_rating_out
-from app.core.constants import SEED_PRESETS
-from app.job.enqueue import enqueue_tachi_seed
+from app.config import settings
+from app.core.constants import MAX_COLLECTION_BYTES, SEED_PRESETS
+from app.job.enqueue import enqueue_job, enqueue_tachi_seed
 from app.logic.ratings import (
     ELO_FLOOR,
     elo_to_sieg,
@@ -15,6 +19,7 @@ from app.logic.ratings import (
 )
 from app.models import ChartRating, ChartTableLevel
 from app.schemas.auth import UserRatingOut
+from app.schemas.job import JobOut
 from app.schemas.match import MatchOut
 from app.schemas.user import (
     BMSProfileOut,
@@ -211,3 +216,25 @@ def get_profile_info(db: DbSession, id: int, game: str, playtype: str, ladder: s
 def get_user_profile_settings(db: DbSession, user: CurrentUser):
     key = user.tachi_api_key
     return SettingsOut(bokutachi_key_hint=f"••••••{key[-4:]}" if key else None)
+
+@router.post("/me/collections/upload", response_model=JobOut)
+def upload_user_collection(db: DbSession, user: CurrentUser, file: UploadFile, game: str = Form(...)):
+    # Creates a temporary file which is stored in /uploads. Gets deleted within the job
+
+    upload_dir = Path(settings.media_dir) / "uploads"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    path = upload_dir / f"{uuid4()}.db"
+
+    size = 0
+    with path.open("wb") as out:
+        while chunk := file.file.read(1024 * 1024):
+            size += len(chunk)
+            if size > MAX_COLLECTION_BYTES:
+                out.close()
+                path.unlink(missing_ok=True)
+                raise HTTPException(status.HTTP_431_REQUEST_HEADER_FIELDS_TOO_LARGE, "That file is too large.")
+            out.write(chunk)
+
+    job = enqueue_job(db, user.id, "import_collection", {"path": str(path), "game": game})
+    db.commit()
+    return job

@@ -1,4 +1,5 @@
 import hashlib
+from pathlib import Path
 import secrets
 from datetime import UTC, datetime, timedelta
 
@@ -12,6 +13,7 @@ from app.logic.match import lamp_counts_as_win
 from app.logic.ratings import sieg_to_elo
 from app.models import Match, User
 from app.models.tokens import Token
+from app.services.collections.parsers import read_bms_hashes
 from app.services.match import (
     cancel_stale_matches,
     get_best_score_for_match,
@@ -241,6 +243,20 @@ def send_password_reset_email(db, job):
 
     return {"sent_to": user.id}
 
+def import_collection(db, job):
+    path = Path(job.payload["path"])
+
+    try:
+        md5s: list[str] = read_bms_hashes(str(path))
+        
+        return {
+            "testing": "ok"
+        }
+    finally:
+        path.unlink(missing_ok=True)
+
+    return
+
 HANDLERS = {
     "tachi_recent_score": tachi_recent_score,
     "tachi_rating": tachi_rating,
@@ -251,5 +267,6 @@ HANDLERS = {
     "match_cleanup": match_cleanup,
     "tachi_key_valid": tachi_key_valid,
     "send_verify_email": send_verify_email,
-    "send_password_reset_email": send_password_reset_email
+    "send_password_reset_email": send_password_reset_email,
+    "import_collection": import_collection
 }

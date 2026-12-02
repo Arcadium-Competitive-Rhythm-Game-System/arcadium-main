@@ -58,6 +58,7 @@ services:
       MEDIA_DIR: /media
     volumes:
       - ./backend:/app
+      - media:/media
     depends_on:
       db:
         condition: service_healthy
