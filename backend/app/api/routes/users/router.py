@@ -3,8 +3,9 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Form, HTTPException, UploadFile, status
 from fastapi.responses import JSONResponse, Response
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.api.dependencies import CurrentUser, DbSession
 from app.api.routes.users.responses import build_rating_out
@@ -18,7 +19,10 @@ from app.logic.ratings import (
     initial_rating,
 )
 from app.models import ChartRating, ChartTableLevel
+from app.models.charts import Chart
+from app.models.users import UserChart
 from app.schemas.auth import UserRatingOut
+from app.schemas.chart import ChartOut
 from app.schemas.job import JobOut
 from app.schemas.match import MatchOut
 from app.schemas.user import (
@@ -30,6 +34,8 @@ from app.schemas.user import (
     SeedOptionsOut,
     SettingsOut,
     SetupIn,
+    UserCollectionIn,
+    UserCollectionOut,
     UserProfileInfoOut,
 )
 from app.services.match import (
@@ -238,3 +244,49 @@ def upload_user_collection(db: DbSession, user: CurrentUser, file: UploadFile, g
     job = enqueue_job(db, user.id, "import_collection", {"path": str(path), "game": game})
     db.commit()
     return job
+
+@router.post("/me/collections/confirm", response_model=UserCollectionOut)
+def confirm_user_collection_changes(db: DbSession, user: CurrentUser, body: UserCollectionIn):
+    added = set(body.added)
+    removed = set(body.removed)
+
+    if removed:
+        db.execute(delete(UserChart).where(
+            UserChart.user_id == user.id,
+            UserChart.game == body.game,
+            UserChart.chart_id.in_(removed)
+        ))
+
+    inserted = 0
+    inserted_ids: list[int] = []
+
+    if added:
+        valid = set(db.scalars(select(Chart.chart_id).where(Chart.chart_id.in_(added))))
+
+        if valid:
+            inserted_ids = list(db.scalars(
+                pg_insert(UserChart)
+                .values([{"user_id": user.id, "game": body.game, "chart_id": c} for c in valid]).on_conflict_do_nothing(index_elements=["user_id", "chart_id"])
+                .returning(UserChart.chart_id)
+            ))
+
+            inserted = len(inserted_ids)
+
+    total = db.scalar(
+        select(func.count()).select_from(UserChart)
+        .where(UserChart.user_id == user.id, UserChart.game == body.game)
+    ) or 0
+
+    db.commit()
+
+    return UserCollectionOut(added=len(inserted_ids), removed=len(removed), total=total)
+
+@router.get("/me/collections/list", response_model=list[ChartOut])
+def list_collection(db: DbSession, user: CurrentUser, game: str):
+    charts = db.scalars(
+        select(Chart)
+        .join(UserChart, UserChart.chart_id == Chart.chart_id)
+        .where(UserChart.game == game, UserChart.user_id == user.id)
+    ).all()
+
+    return charts

@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import resend
 from sqlalchemy import func, select, update
+from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.core.enums import ClearTypes, MatchStatus, TokenPurpose
@@ -12,7 +13,11 @@ from app.core.errors import MatchNotFound
 from app.logic.match import lamp_counts_as_win
 from app.logic.ratings import sieg_to_elo
 from app.models import Match, User
+from app.models.charts import Chart
 from app.models.tokens import Token
+from app.models.users import UserChart
+from app.schemas.chart import ChartOut
+from app.services.collections.matching import match_bms_charts
 from app.services.collections.parsers import read_bms_hashes
 from app.services.match import (
     cancel_stale_matches,
@@ -244,13 +249,38 @@ def send_password_reset_email(db, job):
     return {"sent_to": user.id}
 
 def import_collection(db, job):
+    user: User = db.get(User, job.user_id)
     path = Path(job.payload["path"])
 
     try:
-        md5s: list[str] = read_bms_hashes(str(path))
-        
+        md5s: set[str] = read_bms_hashes(str(path))
+        matched: set[str] = match_bms_charts(db, md5s)
+
+        existing = set(db.scalars(
+            select(UserChart.chart_id).where(
+                UserChart.user_id == user.id,
+                UserChart.game == job.payload["game"]
+            )
+        ))
+        added = matched - existing
+        removed = existing - matched
+        unchanged = matched & existing
+
+        charts = db.scalars(
+            select(Chart)
+            .where(Chart.chart_id.in_(added | removed))
+            .options(selectinload(Chart.table_levels))
+        ).all()
+
+        chart_out = {c.chart_id: ChartOut.model_validate(c).model_dump(mode="json") for c in charts}
+
         return {
-            "testing": "ok"
+            "files_scanned": len(md5s),
+            "matched": len(matched),
+            "unchanged": len(unchanged),
+            "matched": sorted(matched),
+            "added": [chart_out[i] for i in sorted(added)],
+            "removed": [chart_out[i] for i in sorted(removed)]
         }
     finally:
         path.unlink(missing_ok=True)

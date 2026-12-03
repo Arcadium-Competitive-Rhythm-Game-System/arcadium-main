@@ -41,3 +41,6 @@ class InvalidTables(Exception):
 
 class GenericRatingNotFound(RollbackError):
     """A player or chart rating was not found"""
+
+class UnsupportedCollection(Exception):
+    """Arcadium does not support this type of collection. Ensure it is an LR2oraja/Endless Dream or openLR2 collection!"""

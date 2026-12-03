@@ -67,3 +67,13 @@ class SeedOptionsOut(BaseModel):
 
 class SettingsOut(BaseModel):
     bokutachi_key_hint: str | None = None
+
+class UserCollectionIn(BaseModel):
+    game: str
+    added: list[str]
+    removed: list[str]
+
+class UserCollectionOut(BaseModel):
+    added: int
+    removed: int
+    total: int
