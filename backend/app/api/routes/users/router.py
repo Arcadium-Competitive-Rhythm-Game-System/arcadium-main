@@ -1,11 +1,13 @@
 from pathlib import Path
+from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import selectinload
 
 from app.api.dependencies import CurrentUser, DbSession
 from app.api.routes.users.responses import build_rating_out
@@ -238,7 +240,7 @@ def upload_user_collection(db: DbSession, user: CurrentUser, file: UploadFile, g
             if size > MAX_COLLECTION_BYTES:
                 out.close()
                 path.unlink(missing_ok=True)
-                raise HTTPException(status.HTTP_431_REQUEST_HEADER_FIELDS_TOO_LARGE, "That file is too large.")
+                raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "That file is too large.")
             out.write(chunk)
 
     job = enqueue_job(db, user.id, "import_collection", {"path": str(path), "game": game})
@@ -256,8 +258,7 @@ def confirm_user_collection_changes(db: DbSession, user: CurrentUser, body: User
             UserChart.game == body.game,
             UserChart.chart_id.in_(removed)
         ))
-
-    inserted = 0
+        
     inserted_ids: list[int] = []
 
     if added:
@@ -282,11 +283,20 @@ def confirm_user_collection_changes(db: DbSession, user: CurrentUser, body: User
     return UserCollectionOut(added=len(inserted_ids), removed=len(removed), total=total)
 
 @router.get("/me/collections/list", response_model=list[ChartOut])
-def list_collection(db: DbSession, user: CurrentUser, game: str):
+def list_collection(
+    db: DbSession, 
+    user: CurrentUser, 
+    game: str, 
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0):
     charts = db.scalars(
         select(Chart)
         .join(UserChart, UserChart.chart_id == Chart.chart_id)
         .where(UserChart.game == game, UserChart.user_id == user.id)
+        .limit(limit)
+        .offset(offset)
+        .order_by(Chart.title, Chart.chart_id)
+        .options(selectinload(Chart.ratings), selectinload(Chart.table_levels))
     ).all()
 
     return charts
