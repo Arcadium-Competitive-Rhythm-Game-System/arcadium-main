@@ -181,3 +181,5 @@ export function returnSieglinde(unified: number) {
     "number": number
   }
 }
+
+const COLLECTION_GAMES = ["bms"];
