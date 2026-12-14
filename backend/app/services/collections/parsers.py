@@ -17,5 +17,7 @@ def read_bms_hashes(path: str) -> set[str]:
             raise UnsupportedCollection()
 
         return {row[0].lower() for row in rows if row[0] and len(row[0]) == 32}
+    except sqlite3.DatabaseError:
+        raise UnsupportedCollection()
     finally:
         con.close()

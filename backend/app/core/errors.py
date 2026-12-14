@@ -43,4 +43,5 @@ class GenericRatingNotFound(RollbackError):
     """A player or chart rating was not found"""
 
 class UnsupportedCollection(Exception):
-    """Arcadium does not support this type of collection. Ensure it is an LR2oraja/Endless Dream or openLR2 collection!"""
+    def __init__(self):
+        super().__init__("Arcadium does not support this type of collection. Ensure it is an LR2oraja/Endless Dream or openLR2 collection!")

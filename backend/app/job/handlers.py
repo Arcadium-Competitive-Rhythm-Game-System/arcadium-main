@@ -9,14 +9,14 @@ from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.core.enums import ClearTypes, MatchStatus, TokenPurpose
-from app.core.errors import MatchNotFound
+from app.core.errors import MatchNotFound, UnsupportedCollection
 from app.logic.match import lamp_counts_as_win
 from app.logic.ratings import sieg_to_elo
 from app.models import Match, User
 from app.models.charts import Chart
 from app.models.tokens import Token
 from app.models.users import UserChart
-from app.schemas.chart import ChartOut
+from app.schemas.chart import ChartDiffOut, ChartOut, CollectionDiffOut
 from app.services.collections.matching import match_bms_charts
 from app.services.collections.parsers import read_bms_hashes
 from app.services.match import (
@@ -272,20 +272,19 @@ def import_collection(db, job):
             .options(selectinload(Chart.table_levels))
         ).all()
 
-        chart_out = {c.chart_id: ChartOut.model_validate(c).model_dump(mode="json") for c in charts}
+        chart_out = {c.chart_id: ChartDiffOut.model_validate(c) for c in charts}
 
-        return {
-            "files_scanned": len(md5s),
-            "matched": len(matched),
-            "unchanged": len(unchanged),
-            "matched_sorted": sorted(matched),
-            "added": [chart_out[i] for i in sorted(added)],
-            "removed": [chart_out[i] for i in sorted(removed)]
-        }
+        return CollectionDiffOut(
+            files_scanned=len(md5s),
+            matched=len(matched),
+            unchanged=len(unchanged),
+            added=[chart_out[i] for i in sorted(added)],
+            removed=[chart_out[i] for i in sorted(removed)]
+            ).model_dump(mode="json")
+    except UnsupportedCollection as err:
+        raise JobError(str(err))
     finally:
         path.unlink(missing_ok=True)
-
-    return
 
 HANDLERS = {
     "tachi_recent_score": tachi_recent_score,

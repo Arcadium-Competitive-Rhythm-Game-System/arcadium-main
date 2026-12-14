@@ -29,6 +29,18 @@ class ChartOut(BaseModel):
     ratings: list[ChartRatingOut]
     table_levels: list[ChartLevelOut]
 
+class ChartDiffOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    chart_id: str
+    md5: str
+    title: str | None
+    artist: str | None
+    subtitle: str | None
+    sg_ec: float | None
+    sg_hc: float | None
+    table_levels: list[ChartLevelOut]
+
 class TableSearchOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -39,6 +51,5 @@ class CollectionDiffOut(BaseModel):
     files_scanned: int
     matched: int
     unchanged: int
-    matched_sorted: set[str]
-    added: list[ChartOut]
-    removed: list[ChartOut]
+    added: list[ChartDiffOut]
+    removed: list[ChartDiffOut]
