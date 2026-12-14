@@ -8,6 +8,7 @@ from app.config import settings
 from app.core.db import get_db
 from app.core.security import hash_token
 from app.models import User, UserSession
+from app.models.jobs import Job
 from app.services.auth import create_session
 
 COOKIE_NAME = "session"
@@ -53,10 +54,21 @@ def get_current_user(
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
+def is_admin(user: User) -> bool:
+    return user.id in settings.admin_user_ids
+
 def require_admin(user: CurrentUser) -> User:
-    if user.id not in settings.admin_user_ids:
+    if not is_admin(user):
         raise HTTPException(status.HTTP_404_NOT_FOUND)
 
     return user
 
+def find_job(db: DbSession, user: CurrentUser, job_id: int) -> Job:
+    job = db.get(Job, job_id)
+    if job is None or (job.user_id != user.id and not is_admin(user)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
+
+    return job
+
 AdminUser = Annotated[User, Depends(require_admin)]
+FoundJob = Annotated[Job, Depends(find_job)]
