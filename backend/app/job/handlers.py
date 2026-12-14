@@ -16,7 +16,8 @@ from app.models import Match, User
 from app.models.charts import Chart
 from app.models.tokens import Token
 from app.models.users import UserChart
-from app.schemas.chart import ChartDiffOut, ChartOut, CollectionDiffOut
+from app.schemas.chart import ChartDiffOut
+from app.schemas.user import CollectionDiffOut
 from app.services.collections.matching import match_bms_charts
 from app.services.collections.parsers import read_bms_hashes
 from app.services.match import (

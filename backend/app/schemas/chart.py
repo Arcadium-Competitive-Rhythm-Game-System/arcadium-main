@@ -46,10 +46,3 @@ class TableSearchOut(BaseModel):
 
     table_icon: str
     count: int
-
-class CollectionDiffOut(BaseModel):
-    files_scanned: int
-    matched: int
-    unchanged: int
-    added: list[ChartDiffOut]
-    removed: list[ChartDiffOut]
