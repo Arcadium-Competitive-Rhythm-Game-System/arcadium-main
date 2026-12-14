@@ -278,7 +278,7 @@ def import_collection(db, job):
             "files_scanned": len(md5s),
             "matched": len(matched),
             "unchanged": len(unchanged),
-            "matched": sorted(matched),
+            "matched_sorted": sorted(matched),
             "added": [chart_out[i] for i in sorted(added)],
             "removed": [chart_out[i] for i in sorted(removed)]
         }

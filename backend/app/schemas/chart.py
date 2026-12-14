@@ -39,5 +39,6 @@ class CollectionDiffOut(BaseModel):
     files_scanned: int
     matched: int
     unchanged: int
+    matched_sorted: set[str]
     added: list[ChartOut]
     removed: list[ChartOut]
