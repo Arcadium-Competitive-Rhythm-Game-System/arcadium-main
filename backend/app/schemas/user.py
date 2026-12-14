@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from app.schemas.chart import ChartOut
 from app.schemas.match import MatchOut
 
 
@@ -76,4 +77,8 @@ class UserCollectionIn(BaseModel):
 class UserCollectionOut(BaseModel):
     added: int
     removed: int
+    total: int
+
+class UserCollectionListOut(BaseModel):
+    charts: list[ChartOut]
     total: int

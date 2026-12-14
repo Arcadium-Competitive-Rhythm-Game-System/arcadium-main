@@ -37,9 +37,11 @@ from app.schemas.user import (
     SettingsOut,
     SetupIn,
     UserCollectionIn,
+    UserCollectionListOut,
     UserCollectionOut,
     UserProfileInfoOut,
 )
+from app.services.chart import get_user_total_collection_count
 from app.services.match import (
     SEARCH_WINDOW_START,
     get_active_match_by_userid,
@@ -271,18 +273,13 @@ def confirm_user_collection_changes(db: DbSession, user: CurrentUser, body: User
                 .returning(UserChart.chart_id)
             ))
 
-            inserted = len(inserted_ids)
-
-    total = db.scalar(
-        select(func.count()).select_from(UserChart)
-        .where(UserChart.user_id == user.id, UserChart.game == body.game)
-    ) or 0
+    total = get_user_total_collection_count(db, user, body.game)
 
     db.commit()
 
     return UserCollectionOut(added=len(inserted_ids), removed=len(removed), total=total)
 
-@router.get("/me/collections/list", response_model=list[ChartOut])
+@router.get("/me/collections/list", response_model=UserCollectionListOut)
 def list_collection(
     db: DbSession, 
     user: CurrentUser, 
@@ -299,4 +296,6 @@ def list_collection(
         .options(selectinload(Chart.ratings), selectinload(Chart.table_levels))
     ).all()
 
-    return charts
+    total = get_user_total_collection_count(db, user, game)
+
+    return UserCollectionListOut(charts=[ChartOut.model_validate(c) for c in charts], total=total)
