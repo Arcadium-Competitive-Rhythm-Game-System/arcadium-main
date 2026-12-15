@@ -1,10 +1,10 @@
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import JSONResponse, Response
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import selectinload
@@ -284,17 +284,48 @@ def list_collection(
     db: DbSession, 
     user: CurrentUser, 
     game: str, 
+    search: str | None = None,
+    sort: str | None = None,
+    sort_dir: Literal["asc", "desc"] = "asc",
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0):
-    charts = db.scalars(
+    offset: Annotated[int, Query(ge=0)] = 0,
+    min: Annotated[int, Query(ge=0, le=5000)] | None = None,
+    max: Annotated[int, Query(ge=0, le=5000)] | None = None
+    ):
+    stmt = (
         select(Chart)
         .join(UserChart, UserChart.chart_id == Chart.chart_id)
         .where(UserChart.game == game, UserChart.user_id == user.id)
         .limit(limit)
         .offset(offset)
-        .order_by(Chart.title, Chart.chart_id)
         .options(selectinload(Chart.ratings), selectinload(Chart.table_levels))
-    ).all()
+    )
+
+    if search:
+        stripped_search = search.strip()
+
+        if stripped_search != "":
+            stmt = stmt.where(or_(Chart.title.icontains(stripped_search, autoescape=True), Chart.artist.icontains(stripped_search, autoescape=True), Chart.subtitle.icontains(stripped_search, autoescape=True)))
+
+    if sort:
+        stmt = stmt.outerjoin(
+            ChartRating, 
+            and_(Chart.chart_id == ChartRating.chart_id, ChartRating.ladder == sort)
+            )
+
+        if min is not None:
+            stmt = stmt.where(ChartRating.rating >= min)
+
+        if max is not None:
+            stmt = stmt.where(ChartRating.rating <= max)
+        
+        stmt = stmt.order_by(
+                ChartRating.rating.desc().nulls_last() if sort_dir == "desc" else ChartRating.rating.asc().nulls_first(), Chart.chart_id
+            )
+    else:
+        stmt = stmt.order_by(Chart.title.desc() if sort_dir == "desc" else Chart.title.asc(), Chart.chart_id)
+
+    charts = db.scalars(stmt).all()
 
     total = get_user_total_collection_count(db, user, game)
 

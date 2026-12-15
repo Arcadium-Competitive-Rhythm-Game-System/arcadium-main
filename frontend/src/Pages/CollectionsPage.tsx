@@ -2,18 +2,15 @@ import { useEffect, useState } from "react"
 import { useAuth } from "../hooks/useAuth";
 import type { UserCollectionList } from "../util/NetworkModels";
 import { Button, Input, Listbox, ListboxButton, ListboxOption, ListboxOptions } from "@headlessui/react";
-import { ArrowDown, ArrowUp, ChevronDown, LoaderCircle, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, LoaderCircle, Search } from "lucide-react";
 import { api, cn } from "../util/helpers";
 import ForegroundCard from "../Components/General/ForegroundCard";
 import { ladder as ladderNames } from "../util/dictionaryCorrections";
+import ArcButton from "../Components/General/ArcButton";
+import { useDebounce } from "../hooks/useDebounce";
 
-type SortKey = "title" | "rating";
-type Ladder = "ec" | "hc" | "all";
-
-const SORT_OPTIONS: { key: SortKey; label: string }[] = [
-    { key: "title", label: "Title" },
-    { key: "rating", label: "Rating" }
-];
+type Ladder = "ec" | "hc";
+type sort = "asc" | "desc";
 
 const LADDERS: Ladder[] = ["ec", "hc"];
 
@@ -27,39 +24,51 @@ export default function CollectionsPage() {
     const [offset, setOffset] = useState<number>(0);
 
     const [search, setSearch] = useState<string>("");
-    const [sortKey, setSortKey] = useState<SortKey>("title");
     const [descending, setDescending] = useState<boolean>(false);
+    const [sortDir, setSortDir] = useState<sort>("asc");
 
     // Decides which ladder's rating the sort and the min/max filter use
     const [ladder, setLadder] = useState<Ladder | null>(null);
-    const [range, setRange] = useState(EMPTY_RANGE);
+    const [rangeMin, setRangeMin] = useState<string>("");
+    const [rangeMax, setRangeMax] = useState<string>("");
+
+    const debouncedMin = useDebounce(rangeMin, 400);
+    const debouncedMax = useDebounce(rangeMax, 400);
+    const debouncedSearch = useDebounce(search, 400);
 
     useEffect(() => {
-        api<UserCollectionList>("/users/me/collections/list?game=bms&limit=50&offset=0")
+        let base_endpoint = '/users/me/collections/list';
+        let game = '?game=bms';
+        let limit = '&limit=50';
+        let offset = '&offset=0';
+        let sort_dir = `&sort_dir=${sortDir}${ladder != null ? `&sort=${ladder}` : ``}`;
+        let min = `${debouncedMin != "" ? `&min=${debouncedMin}` : ``}`;
+        let max = `${debouncedMax != "" ? `&max=${debouncedMax}` : ``}`;
+        let searchParam = `${debouncedSearch != null ? `&search=${debouncedSearch}` : ``}`
+        api<UserCollectionList>(base_endpoint+game+limit+offset+sort_dir+min+max+searchParam)
         .then(collection => {
             setCollection(collection);
+            console.log(collection);
         })
-    }, [limit, offset]);
-
-    const handleSort = (key: SortKey) => {
-        if (key === sortKey) {
-            setDescending(prev => !prev);
-            return;
-        }
-
-        setSortKey(key);
-        setDescending(false);
-    }
+    }, [limit, offset, sortDir, ladder, debouncedMin, debouncedMax, debouncedSearch]);
 
     const handleRange = (bound: "min" | "max", value: string) => {
-        setRange(prev => ({ ...prev, [bound]: value }));
+        if (bound == "min")
+            setRangeMin(value);
+        
+        if (bound == "max")
+            setRangeMax(value);
     }
 
     const clearFilters = () => {
         setLadder(null);
         setSearch("");
-        setSortKey("title");
+        setSortDir("asc");
+        setRangeMin("");
+        setRangeMax("");
     }
+
+    const changeSortDir = () => sortDir == "desc" ? setSortDir("asc") : setSortDir('desc');
 
     if (loading)
         return <LoaderCircle className=" m-auto size-20 animate-spin"/>
@@ -78,27 +87,6 @@ export default function CollectionsPage() {
                             aria-label="Search charts"
                             className="w-full bg-background py-3 pl-10 pr-3 rounded-md font-sanchez focus:outline-none data-focus:ring-1 data-focus:ring-highlight data-hover:bg-zinc-800/80 duration-200"
                         />
-                    </div>
-
-                    <div className="flex flex-row gap-1 rounded-lg border border-zinc-700 bg-background p-1">
-                        {SORT_OPTIONS.map(option => {
-                            const active = option.key === sortKey;
-
-                            return (
-                                <Button
-                                    key={option.key}
-                                    onClick={() => handleSort(option.key)}
-                                    aria-label={`Sort by ${option.label}${active ? (descending ? ", descending" : ", ascending") : ""}`}
-                                    className={cn(
-                                        "flex-1 inline-flex items-center justify-center gap-1 px-4 py-2 rounded-md font-sanchez font-semibold text-subtext cursor-pointer transition-colors duration-150",
-                                        active ? "bg-highlight text-white" : "hover:bg-zinc-500/50"
-                                    )}
-                                >
-                                    {option.label}
-                                    {active && (descending ? <ArrowDown className="size-4" /> : <ArrowUp className="size-4" />)}
-                                </Button>
-                            )
-                        })}
                     </div>
                 </div>
 
@@ -136,20 +124,28 @@ export default function CollectionsPage() {
                         </ListboxOptions>
                     </Listbox>
 
+                    <ArcButton onClick={() => changeSortDir()} className="bg-zinc-800 rounded-full p-2">{sortDir == "asc" ? <ChevronUp/> : <ChevronDown/>}</ArcButton>
+
                     <div className="flex flex-row items-center gap-2">
-                        {(["min", "max"] as const).map(bound => (
-                            <Input
-                                disabled={ladder == null}
-                                key={bound}
-                                type="number"
-                                min={0}
-                                value={range[bound]}
-                                onChange={(e) => handleRange(bound, e.currentTarget.value)}
-                                placeholder={bound === "min" ? "Min" : "Max"}
-                                aria-label={`${bound === "min" ? "Minimum" : "Maximum"} ${ladder == null ? "All" : ladderNames[ladder]} rating`}
-                                className="[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none w-24 bg-background p-2 rounded-md font-mono focus:outline-none data-focus:ring-1 data-focus:ring-highlight data-hover:bg-zinc-800/80 duration-200"
-                            />
-                        ))}
+                        <Input
+                            disabled={ladder == null}
+                            type="number"
+                            min={0}
+                            value={rangeMin}
+                            onChange={(e) => handleRange("min", e.currentTarget.value)}
+                            placeholder="Min"
+                            className="[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none w-24 bg-background p-2 rounded-md font-mono focus:outline-none data-focus:ring-1 data-focus:ring-highlight data-hover:bg-zinc-800/80 duration-200"
+                        />
+                        <Input
+                            disabled={ladder == null}
+                            type="number"
+                            min={0}
+                            value={rangeMax}
+                            onChange={(e) => handleRange("max", e.currentTarget.value)}
+                            placeholder="Max"
+                            className="[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none w-24 bg-background p-2 rounded-md font-mono focus:outline-none data-focus:ring-1 data-focus:ring-highlight data-hover:bg-zinc-800/80 duration-200"
+                        />
+                        
                     </div>
 
                     <Button
