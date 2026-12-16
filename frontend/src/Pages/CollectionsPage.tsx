@@ -8,6 +8,7 @@ import ForegroundCard from "../Components/General/ForegroundCard";
 import { ladder as ladderNames } from "../util/dictionaryCorrections";
 import ArcButton from "../Components/General/ArcButton";
 import { useDebounce } from "../hooks/useDebounce";
+import { Link } from "react-router";
 
 type Ladder = "ec" | "hc";
 type sort = "asc" | "desc";
@@ -83,7 +84,13 @@ export default function CollectionsPage() {
 
     return (
         <div className="w-5/6 lg:w-1/2 mx-auto">
-            <ForegroundCard className="mt-10 gap-5">
+            <div className="flex mt-10 justify-end">
+                <div className="flex flex-col">
+                    <Link to="/upload-collection"><ArcButton>Upload BMS Collection</ArcButton></Link>
+                </div>
+                
+            </div>
+            <ForegroundCard className="mt-2 gap-5">
                 <div className="flex flex-col lg:flex-row gap-4 lg:items-center">
                     <div className="relative flex-1">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-subtext pointer-events-none" />

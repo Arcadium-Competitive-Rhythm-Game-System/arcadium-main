@@ -26,6 +26,7 @@ import ResetPage from './Pages/ResetPage.tsx'
 import CheckIdentifier from './Pages/CheckIdentifier.tsx'
 import QuickSetup from './Pages/QuickSetup.tsx'
 import CollectionsPage from './Pages/CollectionsPage.tsx'
+import UploadCollection from './Pages/UploadCollectionPage.tsx'
 
 // Has to be done to use useActiveMatch within layout. ActiveMatchProvider has to be within Router for useLocation, so we can refresha activematch upon route switch.
 function ActiveMatchRoute() {
@@ -74,7 +75,8 @@ const router = createBrowserRouter([
                   { path: "/profile/:id", element: <ProfilePage /> },
                   { path: "/settings", element: <SettingsPage /> },
                   { path: "/collections", element: <CollectionsPage /> },
-                  { path: "/quick-setup", element: <QuickSetup /> }
+                  { path: "/quick-setup", element: <QuickSetup /> },
+                  { path: "/upload-collection", element: <UploadCollection /> }
                 ]
               }
 
