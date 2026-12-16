@@ -22,6 +22,7 @@ export default function CollectionsPage() {
     const [collection, setCollection] = useState<UserCollectionList>();
     const [limit, setLimit] = useState<number>(50);
     const [offset, setOffset] = useState<number>(0);
+    const [tables, setTables] = useState<string[]>([]);
 
     const [search, setSearch] = useState<string>("");
     const [descending, setDescending] = useState<boolean>(false);
@@ -29,12 +30,18 @@ export default function CollectionsPage() {
 
     // Decides which ladder's rating the sort and the min/max filter use
     const [ladder, setLadder] = useState<Ladder | null>(null);
+    const [table, setTable] = useState<string | null>(null);
     const [rangeMin, setRangeMin] = useState<string>("");
     const [rangeMax, setRangeMax] = useState<string>("");
 
     const debouncedMin = useDebounce(rangeMin, 400);
     const debouncedMax = useDebounce(rangeMax, 400);
     const debouncedSearch = useDebounce(search, 400);
+
+    useEffect(() => {
+        api<string[]>("/users/me/collections/tables?game=bms")
+        .then(data => setTables(data))
+    }, [])
 
     useEffect(() => {
         let base_endpoint = '/users/me/collections/list';
@@ -44,13 +51,14 @@ export default function CollectionsPage() {
         let sort_dir = `&sort_dir=${sortDir}${ladder != null ? `&sort=${ladder}` : ``}`;
         let min = `${debouncedMin != "" ? `&min=${debouncedMin}` : ``}`;
         let max = `${debouncedMax != "" ? `&max=${debouncedMax}` : ``}`;
-        let searchParam = `${debouncedSearch != null ? `&search=${debouncedSearch}` : ``}`
-        api<UserCollectionList>(base_endpoint+game+limit+offset+sort_dir+min+max+searchParam)
+        let searchParam = `${debouncedSearch != null ? `&search=${debouncedSearch}` : ``}`;
+        let searchTable = `${table != null ? `&table=${table}` : ``}`;
+        api<UserCollectionList>(base_endpoint+game+limit+offset+sort_dir+min+max+searchParam+searchTable)
         .then(collection => {
             setCollection(collection);
             console.log(collection);
         })
-    }, [limit, offset, sortDir, ladder, debouncedMin, debouncedMax, debouncedSearch]);
+    }, [limit, offset, sortDir, ladder, debouncedMin, debouncedMax, debouncedSearch, table]);
 
     const handleRange = (bound: "min" | "max", value: string) => {
         if (bound == "min")
@@ -147,6 +155,39 @@ export default function CollectionsPage() {
                         />
                         
                     </div>
+
+                    <Listbox value={ladder} onChange={setTable}>
+                        <ListboxButton
+                            aria-label="Rating ladder"
+                            className="group flex items-center justify-between gap-2 w-40 bg-background p-2 rounded-md font-sanchez font-semibold cursor-pointer focus:outline-none data-focus:ring-1 data-focus:ring-highlight data-hover:bg-zinc-800/80 duration-200"
+                        >
+                            {table == null ? "Filter By Table" : table}
+                            
+                            <ChevronDown className="size-4 text-subtext group-data-open:rotate-180 transition-transform duration-200" />
+                        </ListboxButton>
+
+                        <ListboxOptions
+                            anchor={{ to: "bottom start", gap: 8 }}
+                            transition
+                            className="w-(--button-width) bg-foreground p-1 rounded-md border border-zinc-700 font-sanchez focus:outline-none transition duration-150 ease-out data-closed:opacity-0"
+                        >
+                            <ListboxOption
+                                value={null}
+                                className="p-2 rounded-md cursor-pointer data-focus:bg-zinc-500/30 data-selected:text-highlight"
+                            >
+                                All
+                            </ListboxOption>
+                            {tables.map(option => (
+                                <ListboxOption
+                                    key={option}
+                                    value={option}
+                                    className="p-2 rounded-md cursor-pointer data-focus:bg-zinc-500/30 data-selected:text-highlight"
+                                >
+                                    {option}
+                                </ListboxOption>
+                            ))}
+                        </ListboxOptions>
+                    </Listbox>
 
                     <Button
                         onClick={() => clearFilters()}

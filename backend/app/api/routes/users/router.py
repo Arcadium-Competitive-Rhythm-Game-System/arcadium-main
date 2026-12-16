@@ -227,6 +227,17 @@ def get_user_profile_settings(db: DbSession, user: CurrentUser):
     key = user.tachi_api_key
     return SettingsOut(bokutachi_key_hint=f"••••••{key[-4:]}" if key else None)
 
+@router.get("/me/collections/tables", response_model=list[str])
+def get_tables_by_user_collection(db: DbSession, user: CurrentUser, game: str):
+    tables = db.scalars(
+        select(ChartTableLevel.table_icon, func.count(func.distinct(ChartTableLevel.chart_id)).label("count"))
+    .join(UserChart, UserChart.chart_id == ChartTableLevel.chart_id)
+    .where(UserChart.user_id == user.id, UserChart.game == game)
+    .group_by(ChartTableLevel.table_icon)
+    ).all()
+
+    return tables
+
 @router.post("/me/collections/upload", response_model=JobOut)
 def upload_user_collection(db: DbSession, user: CurrentUser, file: UploadFile, game: str = Form(...)):
     # Creates a temporary file which is stored in /uploads. Gets deleted within the job
@@ -284,6 +295,7 @@ def list_collection(
     db: DbSession, 
     user: CurrentUser, 
     game: str, 
+    table: str | None = None,
     search: str | None = None,
     sort: str | None = None,
     sort_dir: Literal["asc", "desc"] = "asc",
@@ -300,6 +312,12 @@ def list_collection(
         .offset(offset)
         .options(selectinload(Chart.ratings), selectinload(Chart.table_levels))
     )
+
+    if table:
+        stmt = stmt.outerjoin(
+            ChartTableLevel,
+            ChartTableLevel.chart_id == Chart.chart_id
+        ).where(ChartTableLevel.table_icon == table)
 
     if search:
         stripped_search = search.strip()
