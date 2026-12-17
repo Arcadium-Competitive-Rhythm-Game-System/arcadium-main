@@ -4,11 +4,13 @@ from fastapi import APIRouter, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
-from app.api.dependencies import DbSession
+from app.api.dependencies import CurrentUser, DbSession
 from app.logic.ratings import ELO_FLOOR
 from app.models import Chart, ChartRating, ChartTableLevel
+from app.models.users import UserChart
 from app.schemas.chart import ChartOut
 from app.services.match import SEARCH_WINDOW_START
+from app.services.rating import get_player_rating
 
 router = APIRouter(prefix="/chart", tags=["chart"])
 
@@ -36,11 +38,16 @@ def get_charts(
     stmt = stmt.order_by(ChartRating.rating).limit(limit).offset(offset)
     return db.scalars(stmt).all()
 
+# This is weirdly for casual while the users router version is for ranked ... lmao what. It needs to be combined at some point
 @router.get("/get_table_search_counts/{game}/{playtype}/{ladder}/{elo}", response_model=dict[str, int])
-def get_table_search_counts(db: DbSession, elo: int, game: str, playtype: str, ladder: str):
+def get_table_search_counts(db: DbSession, user: CurrentUser, elo: int, game: str, playtype: str, ladder: str):
 
     low = max(ELO_FLOOR, elo - SEARCH_WINDOW_START)
     high = elo + SEARCH_WINDOW_START
+    
+    rating = get_player_rating(db, user.id, game, playtype, ladder)
+
+    use_collection = rating is not None and rating.use_collection
 
     search = (
         select(
@@ -55,6 +62,11 @@ def get_table_search_counts(db: DbSession, elo: int, game: str, playtype: str, l
         )
         .group_by(ChartTableLevel.table_icon)
     )
+    
+    if use_collection:
+        search = search.where(ChartTableLevel.chart_id.in_(
+            select(UserChart.chart_id).where(UserChart.user_id == user.id, UserChart.game == game)
+        ))
 
     rows = db.execute(search).all()
 

@@ -19,6 +19,7 @@ class ProfilePlayerRatingOut(BaseModel):
     playtype: str
     ladder: str
     display_rating: float
+    use_collection: bool
     placed: bool
     games_played: int
     wins: int

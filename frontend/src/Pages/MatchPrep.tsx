@@ -1,5 +1,5 @@
-import { Input, Radio, RadioGroup } from "@headlessui/react";
-import { Podium } from "lucide-react";
+import { Checkbox, Field, Input, Label, Radio, RadioGroup } from "@headlessui/react";
+import { Check, Podium } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import ArcButton from "../Components/General/ArcButton";
@@ -25,7 +25,9 @@ export default function MatchPrep() {
     const [selected, setSelected] = useState<string[]>([])
     const [matchType, setMatchType] = useState<"competitive" | "casual">("competitive")
     const [targetRating, setTargetRating] = useState<number>(0)
-    
+
+    const [useCollection, setUseCollection] = useState<boolean>(false);
+
     const [tableCounts, setTableCounts] = useState<TableCounts>();
 
     const debouncedRating = useDebounce(targetRating, 400);
@@ -39,7 +41,7 @@ export default function MatchPrep() {
     const TABLES: TableInfo[] = [
         { tableIcon: "☆", tableName: "Normal", category: "general" },
         { tableIcon: "★", tableName: "Insane", category: "general" },
-        { tableIcon: "★★", tableName: "Overjoy", category: "general"},
+        { tableIcon: "★★", tableName: "Overjoy", category: "general" },
         { tableIcon: "▽", tableName: "Normal2", category: "general" },
         { tableIcon: "▼", tableName: "Insane2", category: "general" },
         { tableIcon: "ξ", tableName: "Stardust", category: "general" },
@@ -59,7 +61,7 @@ export default function MatchPrep() {
         { tableIcon: "h◎", tableName: "Scratch 3rd", category: "skillset" },
         { tableIcon: "so", tableName: "Solar", category: "skillset" },
         { tableIcon: "sn", tableName: "Supernova", category: "skillset" }
-]
+    ]
 
     const generalTables = TABLES.filter(t => t.category === "general");
     const skillsetTables = TABLES.filter(t => t.category === "skillset");
@@ -81,10 +83,11 @@ export default function MatchPrep() {
             try {
                 let rating: UserRating | null;
                 try {
-                    rating = await api<UserRating>(url); 
-                    setRatingStatus("done")           
-                    setRating(rating)     
-                    setSelected(rating.selected_tables)      
+                    rating = await api<UserRating>(url);
+                    setRatingStatus("done")
+                    setRating(rating)
+                    setSelected(rating.selected_tables)
+                    setUseCollection(rating.use_collection)
                 } catch (err) {
                     if (!(err instanceof ApiError && err.status === 404)) throw err
                     if ((err instanceof ApiError && err.status === 404)) setRatingStatus("none");
@@ -108,36 +111,37 @@ export default function MatchPrep() {
 
         setTableCounts(undefined);
 
+        // These need to be combined into one route. I am not sure why they are two.
         if (matchType == "competitive") {
             api<TableCounts>(`/users/me/get_table_search_counts/${game}/${playtype}/${ladder}`)
-            .then(tableCounts => {
-                setTableCounts(tableCounts);
-            })
+                .then(tableCounts => {
+                    setTableCounts(tableCounts);
+                })
         }
         else {
             api<TableCounts>(`/chart/get_table_search_counts/${game}/${playtype}/${ladder}/${toFixedTruncated(Math.min(Math.max(debouncedRating, 100), 4200), 0)}`)
-            .then(tableCounts => {
-                setTableCounts(tableCounts);
-            })
+                .then(tableCounts => {
+                    setTableCounts(tableCounts);
+                })
         }
 
         if (Number.isNaN(debouncedRating)) return;
-    }, [countsKey, rating])
+    }, [countsKey, rating, useCollection])
 
     const seedPlayer = (body?: { source: string, preset?: string }) => {
         setRatingStatus("seeding")
 
         apiWithStatus<UserRating>(`/users/me/ratings/${game}/${playtype}/${ladder}`, { method: "POST", body: JSON.stringify(body) })
-        .then(({ status, data }) => {
-            if (status == 202) {
-                startPolling();
-                return;
-            }
-            setRating(data)
-            setRatingStatus("done")
-            setSelected(data.selected_tables)
-        })
-        .catch(() => setRatingStatus("none"))
+            .then(({ status, data }) => {
+                if (status == 202) {
+                    startPolling();
+                    return;
+                }
+                setRating(data)
+                setRatingStatus("done")
+                setSelected(data.selected_tables)
+            })
+            .catch(() => setRatingStatus("none"))
     }
 
     const startPolling = () => {
@@ -145,42 +149,41 @@ export default function MatchPrep() {
             apiWithStatus<UserRating>(`/users/me/ratings/${game}/${playtype}/${ladder}`, {
                 method: "POST"
             })
-            .then(({ status, data  }) => {
-                if (status === 202) return;
-                clearInterval(interval);
-                setRating(data);
-                setRatingStatus("done")
-            })
-            .catch(() => {
-                clearInterval(interval);
-                setRatingStatus("none");
-            })
+                .then(({ status, data }) => {
+                    if (status === 202) return;
+                    clearInterval(interval);
+                    setRating(data);
+                    setRatingStatus("done")
+                })
+                .catch(() => {
+                    clearInterval(interval);
+                    setRatingStatus("none");
+                })
         }, 2000)
     }
 
     const handleQueue = async () => {
-        if (matchType == "competitive") 
-        {
-            api<Match>(`/match/create?game=${game}&playtype=${playtype}&ladder=${ladder}&type=${matchType}`, 
-                { 
+        if (matchType == "competitive") {
+            api<Match>(`/match/create?game=${game}&playtype=${playtype}&ladder=${ladder}&type=${matchType}&collection=${useCollection}`,
+                {
                     method: "POST",
                     body: JSON.stringify({ tables: selected })
                 })
-            .then((match) => {
-                navigate(`/match/${match.id}`)
-            })
-            .catch(err => console.log(err.message))
+                .then((match) => {
+                    navigate(`/match/${match.id}`)
+                })
+                .catch(err => setError(err instanceof Error ? err.message : "Something went wrong while queuing"))
         }
         else {
-            api<Match>(`/match/create?game=${game}&playtype=${playtype}&ladder=${ladder}&type=${matchType}&elo=${debouncedRating}`, 
-                { 
+            api<Match>(`/match/create?game=${game}&playtype=${playtype}&ladder=${ladder}&type=${matchType}&elo=${debouncedRating}&collection=${useCollection}`,
+                {
                     method: "POST",
                     body: JSON.stringify({ tables: selected })
                 })
-            .then((match) => {
-                navigate(`/match/${match.id}`)
-            })
-            .catch(err => console.log(err.message))            
+                .then((match) => {
+                    navigate(`/match/${match.id}`)
+                })
+                .catch(err => setError(err instanceof Error ? err.message : "Something went wrong while queuing"))
         }
 
     }
@@ -193,13 +196,24 @@ export default function MatchPrep() {
         })
     }
 
+    const updateUseCollection = (collection: boolean) => {
+
+        api(`/users/me/update-collection-prefs/${game}/${playtype}/${ladder}/${collection}`, { method: "PUT" })
+        .then(() => {
+            setUseCollection(collection)
+        })
+        .catch(err => {
+            setError(err instanceof Error ? err.message : "Could not set collection preferences.");
+        })
+    }
+
     useEffect(() => {
         if (rating == null)
             return
 
         setTargetRating(rating.display_rating)
     }, [matchType])
-    
+
     if (ratingStatus == "loading" || ratingStatus == "seeding" || !playtype || !game || !ladder) {
         return <LoadingSpinner className="size-15" />
     }
@@ -211,18 +225,33 @@ export default function MatchPrep() {
         <div key={location.pathname} className="flex-1 flex w-5/6 mx-auto lg:w-auto items-center justify-center mt-5">
             <title>Arcadium | Match Preparation</title>
             <div className="flex flex-col">
-                <div>
-                    <p className="font-archivo text-subtext uppercase tracking-[0.2em]">{games[game]} {playtypeCorrect[playtype]} &middot; {ladderCorrect[ladder]}</p>
-                    <h1 className="font-extrabold text-4xl tracking-[0.2em] mt-3 mb-3">Choose Your Tables</h1>
-                    <p className="font-sanchez text-subtext mb-5">Charts are only drawn from within the tables you pick</p>
+                <div className="flex flex-col lg:flex-row justify-between items-center">
+                    <div>
+                        <p className="font-archivo text-subtext uppercase tracking-[0.2em]">{games[game]} {playtypeCorrect[playtype]} &middot; {ladderCorrect[ladder]}</p>
+                        <h1 className="font-extrabold text-4xl tracking-[0.2em] mt-3 mb-3">Choose Your Tables</h1>
+                    </div>
+                    <ForegroundCard>
+                        <Field className="flex flex-row gap-3 items-center">
+                            <Checkbox
+                                checked={useCollection}
+                                onChange={updateUseCollection}
+                                className="group size-5 rounded-sm bg-background border border-zinc-600 flex items-center justify-center cursor-pointer data-checked:bg-highlight data-checked:border-highlight data-focus:ring-1 data-focus:ring-highlight duration-150"
+                            >
+                                <Check className="size-3.5 opacity-0 group-data-checked:opacity-100" />
+                            </Checkbox>
+                            <Label><p className="text-lg font-archivo tracking-widest select-none">Use your collection</p> <p className="text-subtext text-md select-none">You will only get songs you own.</p></Label>
+                        </Field>
+                    </ForegroundCard>
+
                 </div>
+
                 <div className="flex lg:flex-row flex-col w-full max-w-7xl lg:items-start gap-8 mt-5">
                     <ForegroundCard className="lg:w-72 w-full shrink-0">
                         <QueueIcon
-                        placed={rating?.placed}
-                        rating={rating?.display_rating}
-                        displayRating={true}
-                        displayProgress={true}
+                            placed={rating?.placed}
+                            rating={rating?.display_rating}
+                            displayRating={true}
+                            displayProgress={true}
                         />
 
                         <hr className="text-zinc-600/85 my-5" />
@@ -230,21 +259,21 @@ export default function MatchPrep() {
                         <p className="font-archivo tracking-widest text-subtext mb-5">Match Type</p>
                         <div>
                             <RadioGroup
-                            value={matchType}
-                            onChange={setMatchType}
-                            aria-label="Match type"
-                            className="grid grid-cols-2 gap-1 rounded-lg border border-zinc-700 bg-background p-1"
+                                value={matchType}
+                                onChange={setMatchType}
+                                aria-label="Match type"
+                                className="grid grid-cols-2 gap-1 rounded-lg border border-zinc-700 bg-background p-1"
                             >
                                 <Radio
-                                value="competitive"
-                                className="cursor-pointer select-none rounded-md py-2 text-center font-semibold text-subtext transition-colors data-checked:bg-highlight data-checked:text-white"
+                                    value="competitive"
+                                    className="cursor-pointer select-none rounded-md py-2 text-center font-semibold text-subtext transition-colors data-checked:bg-highlight data-checked:text-white"
                                 >
                                     Ranked
                                 </Radio>
 
                                 <Radio
-                                value="casual"
-                                className="cursor-pointer select-none rounded-md py-2 text-center font-semibold text-subtext transition-colors data-checked:bg-highlight data-checked:text-white"
+                                    value="casual"
+                                    className="cursor-pointer select-none rounded-md py-2 text-center font-semibold text-subtext transition-colors data-checked:bg-highlight data-checked:text-white"
                                 >
                                     Casual
                                 </Radio>
@@ -252,60 +281,60 @@ export default function MatchPrep() {
                         </div>
                         <p className="font-archivo tracking-widest text-subtext mb-5 mt-5">Target Rating</p>
                         <Input
-                        disabled={matchType == "competitive"} 
-                        className="[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none bg-background p-3 rounded-md hover:bg-zinc-800/80 duration-200 font-mono tracking-widest focus:outline-none font-bold"
-                        max={MAX_ELO}
-                        min={MIN_ELO} 
-                        type={"number"} 
-                        value={toFixedTruncated(targetRating, 0)}   
-                        onChange={(e) => {
-                        const v = parseInt(e.currentTarget.value);
-                        setTargetRating(Number.isNaN(v) ? NaN : Math.min(v, MAX_ELO));
-                        }} 
-                        onBlur={() => {
-                            setTargetRating(r => Number.isNaN(r) ? MIN_ELO : Math.max(r, MIN_ELO));
-                        }}
-                        
+                            disabled={matchType == "competitive"}
+                            className="[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none bg-background p-3 rounded-md hover:bg-zinc-800/80 duration-200 font-mono tracking-widest focus:outline-none font-bold"
+                            max={MAX_ELO}
+                            min={MIN_ELO}
+                            type={"number"}
+                            value={toFixedTruncated(targetRating, 0)}
+                            onChange={(e) => {
+                                const v = parseInt(e.currentTarget.value);
+                                setTargetRating(Number.isNaN(v) ? NaN : Math.min(v, MAX_ELO));
+                            }}
+                            onBlur={() => {
+                                setTargetRating(r => Number.isNaN(r) ? MIN_ELO : Math.max(r, MIN_ELO));
+                            }}
+
                         />
                     </ForegroundCard>
                     <div className="flex-1 min-w-0">
                         <div className="self-start">
-                            <TableSection 
-                            label={"General Tables"}
-                            tables={generalTables}
-                            selected={selected}
-                            tableCounts={tableCounts}
-                            selectAll={selectAll}
-                            toggle={toggle}
+                            <TableSection
+                                label={"General Tables"}
+                                tables={generalTables}
+                                selected={selected}
+                                tableCounts={tableCounts}
+                                selectAll={selectAll}
+                                toggle={toggle}
                             />
 
                             <div className="mt-10"></div>
 
-                            <TableSection 
-                            label={"Skillset Tables"}
-                            tables={skillsetTables}
-                            selected={selected}
-                            tableCounts={tableCounts}
-                            selectAll={selectAll}
-                            toggle={toggle}
+                            <TableSection
+                                label={"Skillset Tables"}
+                                tables={skillsetTables}
+                                selected={selected}
+                                tableCounts={tableCounts}
+                                selectAll={selectAll}
+                                toggle={toggle}
                             />
 
                             {
                                 error ?
-                                <div className="mt-3 p-3 bg-red-700/25 border rounded-md border-zinc-300/50">
-                                    <p className="text-subtext">{error}</p>
-                                </div> : <></>
+                                    <div className="mt-3 p-3 bg-red-700/25 border rounded-md border-zinc-300/50">
+                                        <p className="text-subtext">{error}</p>
+                                    </div> : <></>
                             }
                             <ForegroundCard className="mt-5">
                                 <div className="flex justify-between items-center">
                                     <div>
                                         <p className="font-sanchez">{selected.length} Tables &middot; up to {selectedCharts} Charts In Range</p>
                                     </div>
-                                    <ArcButton disabled={selectedCharts < 25} onClick={handleQueue}>Queue <Podium className="size-5 font-bold"/></ArcButton>
+                                    <ArcButton disabled={selectedCharts < 35} onClick={handleQueue}>Queue <Podium className="size-5 font-bold" /></ArcButton>
                                 </div>
                             </ForegroundCard>
                         </div>
-                    </div>          
+                    </div>
                 </div>
             </div>
 

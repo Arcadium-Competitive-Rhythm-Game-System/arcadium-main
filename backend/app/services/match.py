@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy import update as sqlUpdate
 from sqlalchemy.orm import Session
 
@@ -12,6 +12,7 @@ from app.core.errors import (
     GenericRatingNotFound,
     MatchNotFound,
     MatchNotRollbackable,
+    NotEnoughCharts,
     PlayerHasNoTachiKey,
     PlayerNotFound,
     RatingNotFoundForChart,
@@ -23,16 +24,42 @@ from app.logic.glicko import GlickoRating, stakes, update
 from app.logic.match import choose_best_score
 from app.logic.ratings import ELO_FLOOR
 from app.models import Chart, ChartRating, ChartTableLevel, Match, PlayerRating, User
+from app.models.users import UserChart
 from app.services.rating import get_chart_rating, get_player_rating, seed_player_rating
 from app.services.streaks import effective_rd
 from app.services.tachi import get_recent_scores, score_from_tachi, score_time
 
 MAX_SEARCH_WINDOW = 300
+MIN_POOL = 35
 SEARCH_WINDOW_INCREMENT = 50
 SEARCH_WINDOW_START = 50
 
 MATCH_DURATION = timedelta(minutes=10)
 STALE_AFTER = timedelta(minutes=5)
+
+def chart_pool_filters(ladder: str, tables: list[str], avoided_chart_ids: Sequence[str], low: float, high: float, user_id: int | None = None, game: str | None = None, collection: bool = False) -> list:
+    in_selected_tables = (
+        select(ChartTableLevel.chart_id)
+        .where(ChartTableLevel.table_icon.in_(tables))
+    )
+          
+    in_collection = select(UserChart.chart_id).where(
+        UserChart.user_id == user_id,
+        UserChart.game == game
+    )    
+    
+    conditions = [
+        ChartRating.ladder == ladder,
+        ChartRating.rating >= low,
+        ChartRating.rating <= high,
+        Chart.chart_id.not_in(avoided_chart_ids),
+        Chart.chart_id.in_(in_selected_tables)
+    ]
+
+    if collection:
+        conditions.append(Chart.chart_id.in_(in_collection))
+        
+    return conditions
 
 def create_match(
         db: Session, 
@@ -43,7 +70,8 @@ def create_match(
         match_type: MatchType, 
         elo: float | None,
         tables: list[str],
-        avoided_chart_ids: Sequence[str] = ()
+        avoided_chart_ids: Sequence[str] = (),
+        collection: bool = False
     ) -> Match:
     seed_key = f"{game}:{playtype}:{ladder}"    # When a player is seeded, it's keyed in this format
 
@@ -62,8 +90,22 @@ def create_match(
 
     if match_type == MatchType.CASUAL and elo is not None:
         search_rating = elo
+        
+    available = db.scalar(select(func.count()).select_from(Chart).join(ChartRating).where(*chart_pool_filters(
+        ladder,
+        tables,
+        avoided_chart_ids,
+        max(ELO_FLOOR, search_rating - MAX_SEARCH_WINDOW),
+        search_rating + MAX_SEARCH_WINDOW,
+        user.id,
+        game,
+        collection
+    ))) or 0
+    
+    if available < MIN_POOL:
+        raise NotEnoughCharts()
 
-    chart_row = search_for_chart(db, search_rating, ladder, tables, avoided_chart_ids)
+    chart_row = search_for_chart(db, search_rating, ladder, user.id, game, tables, avoided_chart_ids, collection)
 
     if chart_row is None:
         raise ChartNotFoundForRating()
@@ -97,28 +139,28 @@ def create_match(
 
     return match
 
-def search_for_chart(db: Session, search_rating: float, ladder: str, tables: list[str], avoided_chart_ids: Sequence[str] = ()) -> tuple[Chart, ChartRating] | None:
+def search_for_chart(db: Session, search_rating: float, ladder: str, user_id: int, game: str, tables: list[str], avoided_chart_ids: Sequence[str] = (), collection: bool = False) -> tuple[Chart, ChartRating] | None:
     curr_window = SEARCH_WINDOW_START
 
     while curr_window <= MAX_SEARCH_WINDOW:
-        in_selected_tables = (
-            select(ChartTableLevel.chart_id)
-            .where(ChartTableLevel.table_icon.in_(tables))
-)
 
-        random_chart = db.execute(
+        stmt = (
             select(Chart, ChartRating)
             .join(ChartRating)
-            .where(
-                ChartRating.ladder == ladder,
-                ChartRating.rating >= max(ELO_FLOOR, search_rating - curr_window),
-                ChartRating.rating <= search_rating + curr_window,
-                Chart.chart_id.not_in(avoided_chart_ids),
-                Chart.chart_id.in_(in_selected_tables)
-            ).order_by(func.random())
+            .where(*chart_pool_filters(
+                ladder,
+                tables,
+                avoided_chart_ids,
+                max(ELO_FLOOR, search_rating - curr_window),
+                search_rating + curr_window,
+                user_id,
+                game,
+                collection
+                )).order_by(func.random())
             .limit(1)
-        ).tuples().first()
+        )
 
+        random_chart = db.execute(stmt).tuples().first()
         if random_chart is None:
             curr_window += SEARCH_WINDOW_INCREMENT
         else:

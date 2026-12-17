@@ -54,7 +54,8 @@ def find_rating_for_filter(ratings: list[PlayerRating], game: str, playtype: str
                 display_rating=rating.display_rating,
                 placed=rating.placed,
                 games_played=rating.games_played,
-                selected_tables=rating.selected_tables
+                selected_tables=rating.selected_tables,
+                use_collection=rating.use_collection
             )
 
     return None

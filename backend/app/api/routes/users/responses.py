@@ -14,6 +14,7 @@ def build_rating_out(db: Session, rating: PlayerRating, user_id: int) -> dict:
         "display_rating": rating.display_rating,
         "placed": rating.placed,
         "games_played": rating.games_played,
+        "use_collection": rating.use_collection,
         "selected_tables": rating.selected_tables,
         "rank": rank,
         "total": total,

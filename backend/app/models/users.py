@@ -9,6 +9,7 @@ from sqlalchemy import (
     Index,
     String,
     UniqueConstraint,
+    false,
     func,
     text,
 )
@@ -121,6 +122,7 @@ class PlayerRating(Base):
     ladder: Mapped[str] = mapped_column(String(8), primary_key=True)
 
     selected_tables: Mapped[list[str]] = mapped_column(ARRAY(String), server_default="{}")
+    use_collection: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     rating: Mapped[float] = mapped_column(default=850)
     rd: Mapped[float] = mapped_column(default=300)

@@ -175,6 +175,11 @@ def get_table_search_counts(db: DbSession, user: CurrentUser, game: str, playtyp
         )
         .group_by(ChartTableLevel.table_icon)
     )
+    
+    if rating.use_collection:
+        search = search.where(ChartTableLevel.chart_id.in_(
+            select(UserChart.chart_id).where(UserChart.user_id == user.id, UserChart.game == game)
+        ))
 
     rows = db.execute(search).all()
 
@@ -348,3 +353,18 @@ def list_collection(
     total = get_user_total_collection_count(db, user, game)
 
     return UserCollectionListOut(charts=[ChartOut.model_validate(c) for c in charts], total=total)
+
+@router.put("/me/update-collection-prefs/{game}/{playtype}/{ladder}/{collection_pref}")
+def update_collection_prefs(db: DbSession, user: CurrentUser, collection_pref: bool, ladder: str, game: str, playtype: str):
+    player_rating = get_player_rating(db, user.id, game, playtype, ladder)
+    
+    if player_rating is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Player rating for this user not found.")
+    
+    player_rating.use_collection = collection_pref
+    
+    db.commit()
+    
+    return {
+        "msg": f"Collection updated to {collection_pref} for user {user.username}"
+    }
