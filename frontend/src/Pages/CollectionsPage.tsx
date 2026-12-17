@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useAuth } from "../hooks/useAuth";
 import type { UserCollectionList } from "../util/NetworkModels";
 import { Button, Input, Listbox, ListboxButton, ListboxOption, ListboxOptions } from "@headlessui/react";
@@ -14,19 +14,20 @@ type Ladder = "ec" | "hc";
 type sort = "asc" | "desc";
 
 const LADDERS: Ladder[] = ["ec", "hc"];
-
-const EMPTY_RANGE = { min: "", max: "" };
+const PAGE_SIZE = 50;
 
 export default function CollectionsPage() {
     const { user, loading } = useAuth();
 
     const [collection, setCollection] = useState<UserCollectionList>();
-    const [limit, setLimit] = useState<number>(50);
-    const [offset, setOffset] = useState<number>(0);
     const [tables, setTables] = useState<string[]>([]);
 
+    const [hasMore, setHasMore] = useState<boolean>(false);
+    const [error, setError] = useState<string>();
+    const [loadingInitial, setLoadingInitial] = useState<boolean>(true);
+    const [loadingMore, setLoadingMore] = useState<boolean>(false);
+
     const [search, setSearch] = useState<string>("");
-    const [descending, setDescending] = useState<boolean>(false);
     const [sortDir, setSortDir] = useState<sort>("asc");
 
     // Decides which ladder's rating the sort and the min/max filter use
@@ -39,32 +40,74 @@ export default function CollectionsPage() {
     const debouncedMax = useDebounce(rangeMax, 400);
     const debouncedSearch = useDebounce(search, 400);
 
-    useEffect(() => {
-        api<string[]>("/users/me/collections/tables?game=bms")
-        .then(data => setTables(data))
-    }, [])
+    const requestId = useRef(0);
+    const sentinalRef = useRef<HTMLDivElement>(null);
 
-    useEffect(() => {
+    const pageUrl = (offset: number) => {
         let base_endpoint = '/users/me/collections/list';
-        let game = '?game=bms';
-        let limit = '&limit=50';
-        let offset = '&offset=0';
+        let gameParam = '?game=bms';
+        let limitParam = `&limit=${PAGE_SIZE}`;
+        let offsetParam = `&offset=${offset}`;
         let sort_dir = `&sort_dir=${sortDir}${ladder != null ? `&sort=${ladder}` : ``}`;
         let min = `${debouncedMin != "" ? `&min=${debouncedMin}` : ``}`;
         let max = `${debouncedMax != "" ? `&max=${debouncedMax}` : ``}`;
         let searchParam = `${debouncedSearch != null ? `&search=${debouncedSearch}` : ``}`;
         let searchTable = `${table != null ? `&table=${table}` : ``}`;
-        api<UserCollectionList>(base_endpoint+game+limit+offset+sort_dir+min+max+searchParam+searchTable)
-        .then(collection => {
-            setCollection(collection);
-            console.log(collection);
-        })
-    }, [limit, offset, sortDir, ladder, debouncedMin, debouncedMax, debouncedSearch, table]);
+
+        return base_endpoint + gameParam + limitParam + offsetParam + sort_dir + min + max + searchParam + searchTable;
+    }
+
+    useEffect(() => {
+        api<string[]>("/users/me/collections/tables?game=bms")
+            .then(data => setTables(data))
+    }, [])
+
+    useEffect(() => {
+        const id = ++requestId.current;
+
+        api<UserCollectionList>(pageUrl(0))
+            .then(collection => {
+                if (id !== requestId.current) return;
+
+                setCollection(collection)
+
+                setHasMore(collection.charts.length === PAGE_SIZE);
+            })
+            .catch(err => {
+                if (id !== requestId.current) return;
+                setError(err instanceof Error ? err.message : "Couldn't load your collection.")
+            })
+            .finally(() => {
+                if (id === requestId.current) setLoadingInitial(false);
+            })
+    }, [sortDir, ladder, debouncedMin, debouncedMax, debouncedSearch, table]);
+
+    useEffect(() => {
+        const el = sentinalRef.current;
+        if (!el || !hasMore || loadingInitial || loadingMore) return;
+
+        const observer = new IntersectionObserver(
+            entries => { if (entries[0].isIntersecting) loadMore(); },
+            { rootMargin: "300px" }
+        );
+
+        observer.observe(el);
+        return () => observer.disconnect();
+
+    }, [hasMore,
+        loadingInitial, 
+        loadingMore, 
+        collection?.charts.length, 
+        rangeMin, 
+        rangeMax, 
+        search, 
+        sortDir
+    ])
 
     const handleRange = (bound: "min" | "max", value: string) => {
         if (bound == "min")
             setRangeMin(value);
-        
+
         if (bound == "max")
             setRangeMax(value);
     }
@@ -75,12 +118,32 @@ export default function CollectionsPage() {
         setSortDir("asc");
         setRangeMin("");
         setRangeMax("");
+        setTable(null);
     }
 
     const changeSortDir = () => sortDir == "desc" ? setSortDir("asc") : setSortDir('desc');
 
+    const loadMore = () => {
+        if (loadingMore || !hasMore || !collection) return;
+
+        const id = requestId.current;
+        setLoadingMore(true);
+
+        api<UserCollectionList>(pageUrl(collection?.charts.length))
+            .then(collection => {
+                if (id !== requestId.current) return;
+                setCollection(prev => prev ? { ...prev, charts: [...prev.charts, ...collection.charts] } : collection);
+                setHasMore(collection.charts.length === PAGE_SIZE)
+            })
+            .catch(err => {
+                if (id !== requestId.current) return;
+                setError(err instanceof Error ? err.message : "Couldn't load more charts.")
+            })
+            .finally(() => setLoadingMore(false));
+    }
+
     if (loading)
-        return <LoaderCircle className=" m-auto size-20 animate-spin"/>
+        return <LoaderCircle className=" m-auto size-20 animate-spin" />
 
     return (
         <div className="w-5/6 lg:w-1/2 mx-auto">
@@ -88,7 +151,7 @@ export default function CollectionsPage() {
                 <div className="flex flex-col">
                     <Link to="/upload-collection"><ArcButton>Upload BMS Collection</ArcButton></Link>
                 </div>
-                
+
             </div>
             <ForegroundCard className="mt-2 gap-5">
                 <div className="flex flex-col lg:flex-row gap-4 lg:items-center">
@@ -112,7 +175,7 @@ export default function CollectionsPage() {
                             className="group flex items-center justify-between gap-2 w-40 bg-background p-2 rounded-md font-sanchez font-semibold cursor-pointer focus:outline-none data-focus:ring-1 data-focus:ring-highlight data-hover:bg-zinc-800/80 duration-200"
                         >
                             {ladder == null ? "Ladder Sort" : ladderNames[ladder]}
-                            
+
                             <ChevronDown className="size-4 text-subtext group-data-open:rotate-180 transition-transform duration-200" />
                         </ListboxButton>
 
@@ -139,7 +202,7 @@ export default function CollectionsPage() {
                         </ListboxOptions>
                     </Listbox>
 
-                    <ArcButton onClick={() => changeSortDir()} className="bg-zinc-800 rounded-full p-2">{sortDir == "asc" ? <ChevronUp/> : <ChevronDown/>}</ArcButton>
+                    <ArcButton onClick={() => changeSortDir()} className="bg-zinc-800 rounded-full p-2">{sortDir == "asc" ? <ChevronUp /> : <ChevronDown />}</ArcButton>
 
                     <div className="flex flex-row items-center gap-2">
                         <Input
@@ -160,16 +223,16 @@ export default function CollectionsPage() {
                             placeholder="Max"
                             className="[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none w-24 bg-background p-2 rounded-md font-mono focus:outline-none data-focus:ring-1 data-focus:ring-highlight data-hover:bg-zinc-800/80 duration-200"
                         />
-                        
+
                     </div>
 
-                    <Listbox value={ladder} onChange={setTable}>
+                    <Listbox value={table} onChange={setTable}>
                         <ListboxButton
-                            aria-label="Rating ladder"
+                            aria-label="Tables"
                             className="group flex items-center justify-between gap-2 w-40 bg-background p-2 rounded-md font-sanchez font-semibold cursor-pointer focus:outline-none data-focus:ring-1 data-focus:ring-highlight data-hover:bg-zinc-800/80 duration-200"
                         >
                             {table == null ? "Filter By Table" : table}
-                            
+
                             <ChevronDown className="size-4 text-subtext group-data-open:rotate-180 transition-transform duration-200" />
                         </ListboxButton>
 
@@ -239,6 +302,8 @@ export default function CollectionsPage() {
                     </div>
                 </ForegroundCard>
             ))}
+
+            <div ref={sentinalRef} className="h-1"/>
         </div>
     )
 }
