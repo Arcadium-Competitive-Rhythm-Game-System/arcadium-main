@@ -304,6 +304,8 @@ export default function CollectionsPage() {
             ))}
 
             <div ref={sentinalRef} className="h-1"/>
+
+            {loadingMore && <LoaderCircle className="mx-auto my-6 size-8 animate-spin text-subtext" />}
         </div>
     )
 }
