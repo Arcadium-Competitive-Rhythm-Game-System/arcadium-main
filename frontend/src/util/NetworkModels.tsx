@@ -17,6 +17,8 @@ export interface UserRating {
     total: number;
     wins: number;
     losses: number; 
+    use_collection: boolean;
+    collection_count: number;
     selected_tables: string[];
 }
 
@@ -199,4 +201,34 @@ export interface SeedOptions {
 
 export interface ProfileSettings {
     bokutachi_key_hint: string
+}
+
+export interface ChartDiff {
+    chart_id: string;
+    md5: string;
+    title: string | null;
+    artist: string | null;
+    subtitle: string | null;
+    sg_ec: number | null;
+    sg_hc: number | null;
+    table_levels: ChartTableLevel[];
+}
+
+export interface CollectionDiff {
+    files_scanned: number;
+    matched: number;
+    unchanged: number;
+    added: ChartDiff[];
+    removed: ChartDiff[];
+}
+
+export interface UserCollectionList {
+    charts: Chart[];
+    total: number;
+}
+
+export interface UserCollectionOut {
+    added: number;
+    removed: number;
+    total: number;
 }

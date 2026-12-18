@@ -41,3 +41,11 @@ class InvalidTables(Exception):
 
 class GenericRatingNotFound(RollbackError):
     """A player or chart rating was not found"""
+
+class UnsupportedCollection(Exception):
+    def __init__(self):
+        super().__init__("Arcadium does not support this type of collection. Ensure it is an LR2oraja/Endless Dream or openLR2 collection!")
+
+class NotEnoughCharts(Exception):
+    def __init__(self):
+        super().__init__("Not enough charts available, select more tables or add more charts to your collection.")

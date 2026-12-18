@@ -1,17 +1,25 @@
 import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import resend
 from sqlalchemy import func, select, update
+from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.core.enums import ClearTypes, MatchStatus, TokenPurpose
-from app.core.errors import MatchNotFound
+from app.core.errors import MatchNotFound, UnsupportedCollection
 from app.logic.match import lamp_counts_as_win
 from app.logic.ratings import sieg_to_elo
 from app.models import Match, User
+from app.models.charts import Chart
 from app.models.tokens import Token
+from app.models.users import UserChart
+from app.schemas.chart import ChartDiffOut
+from app.schemas.user import CollectionDiffOut
+from app.services.collections.matching import match_bms_charts
+from app.services.collections.parsers import read_bms_hashes
 from app.services.match import (
     cancel_stale_matches,
     get_best_score_for_match,
@@ -241,6 +249,44 @@ def send_password_reset_email(db, job):
 
     return {"sent_to": user.id}
 
+def import_collection(db, job):
+    user: User = db.get(User, job.user_id)
+    path = Path(job.payload["path"])
+
+    try:
+        md5s: set[str] = read_bms_hashes(str(path))
+        matched: set[str] = match_bms_charts(db, md5s)
+
+        existing = set(db.scalars(
+            select(UserChart.chart_id).where(
+                UserChart.user_id == user.id,
+                UserChart.game == job.payload["game"]
+            )
+        ))
+        added = matched - existing
+        removed = existing - matched
+        unchanged = matched & existing
+
+        charts = db.scalars(
+            select(Chart)
+            .where(Chart.chart_id.in_(added | removed))
+            .options(selectinload(Chart.table_levels))
+        ).all()
+
+        chart_out = {c.chart_id: ChartDiffOut.model_validate(c) for c in charts}
+
+        return CollectionDiffOut(
+            files_scanned=len(md5s),
+            matched=len(matched),
+            unchanged=len(unchanged),
+            added=[chart_out[i] for i in sorted(added)],
+            removed=[chart_out[i] for i in sorted(removed)]
+            ).model_dump(mode="json")
+    except UnsupportedCollection as err:
+        raise JobError(str(err))
+    finally:
+        path.unlink(missing_ok=True)
+
 HANDLERS = {
     "tachi_recent_score": tachi_recent_score,
     "tachi_rating": tachi_rating,
@@ -251,5 +297,6 @@ HANDLERS = {
     "match_cleanup": match_cleanup,
     "tachi_key_valid": tachi_key_valid,
     "send_verify_email": send_verify_email,
-    "send_password_reset_email": send_password_reset_email
+    "send_password_reset_email": send_password_reset_email,
+    "import_collection": import_collection
 }

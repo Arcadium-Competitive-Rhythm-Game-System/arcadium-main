@@ -1,9 +1,8 @@
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func
 
-from app.api.dependencies import CurrentUser, DbSession
+from app.api.dependencies import CurrentUser, DbSession, FoundJob
 from app.job.enqueue import enqueue_job
-from app.models import Job
 from app.schemas.job import JobOut
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -29,18 +28,15 @@ def request_tachi_rating(user: CurrentUser, db: DbSession):
     return job
 
 @router.get("/{job_id}", response_model=JobOut)
-def get_job(job_id: int, user: CurrentUser, db: DbSession):
-    job = db.get(Job, job_id)
-    if job is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
+def get_job(job: FoundJob):
 
     return job
 
 @router.post("/{job_id}/retry", response_model=JobOut)
-def retry_job(job_id: int, user: CurrentUser, db: DbSession):
-    job = db.get(Job, job_id)
-    if job is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND)
+def retry_job(job: FoundJob, db: DbSession):
+
+    if job.status != "failed":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Only failed jobs can be retried.")
 
     job.status = "pending"
     job.run_after = func.now()

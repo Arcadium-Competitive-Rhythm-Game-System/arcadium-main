@@ -7,7 +7,14 @@ from sqlalchemy import select
 
 from app.api.dependencies import AdminUser, CurrentUser, DbSession
 from app.core.enums import CancelReason, MatchStatus, MatchType
-from app.core.errors import InvalidTables, MatchNotFound, RollbackError, SeedPending
+from app.core.errors import (
+    ChartNotFoundForRating,
+    InvalidTables,
+    MatchNotFound,
+    NotEnoughCharts,
+    RollbackError,
+    SeedPending,
+)
 from app.job.enqueue import (
     enqueue_match_cleanup,
     enqueue_match_forfeit,
@@ -54,7 +61,7 @@ def get_match_by_id(db: DbSession, match_id: int):
     return MatchWithStakesOut(**base.model_dump(exclude={"placement"}), potential_gain=pt_gain, potential_loss=pt_loss, placement=placement)
 
 @router.post("/create", response_model=MatchWithStakesOut, status_code=status.HTTP_201_CREATED)
-def start_match(db: DbSession, user: CurrentUser, game: str, playtype: str, ladder: str, body: StartMatchIn, elo: Annotated[float | None, Query(ge=100, le=4200)] = None, type: MatchType = MatchType.COMPETITIVE):
+def start_match(db: DbSession, user: CurrentUser, game: str, playtype: str, ladder: str, body: StartMatchIn, elo: Annotated[float | None, Query(ge=100, le=4200)] = None, type: MatchType = MatchType.COMPETITIVE, collection: bool = False):
     if not user.tachi_api_key or user.tachi_api_key == "":
         raise HTTPException(status.HTTP_409_CONFLICT, "No Tachi key found. Please set up your Tachi API key!")
 
@@ -69,10 +76,14 @@ def start_match(db: DbSession, user: CurrentUser, game: str, playtype: str, ladd
         raise HTTPException(status.HTTP_409_CONFLICT, "You already have an active match!")
 
     try:
-        new_match = create_match(db, user, game, playtype, ladder, type, elo, body.tables)
+        new_match = create_match(db, user, game, playtype, ladder, type, elo, body.tables, (), collection)
     except SeedPending:
         db.commit()
         raise HTTPException(status.HTTP_409_CONFLICT, "Your rating is still being set up!")
+    except NotEnoughCharts:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Not enough charts found within your requested search parameters.")
+    except ChartNotFoundForRating:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No charts found near your rating in the selected tables.")
 
     pt_gain, pt_loss = calculate_stakes(db, user, new_match)
 
@@ -119,8 +130,13 @@ def skip_active_match(db: DbSession, user: CurrentUser):
 
     if rating is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "The user in this match has no available ratings.")
-
-    new_match = create_match(db, user, active_match.game, active_match.playtype, active_match.ladder, active_match.type, active_match.search_elo, rating.selected_tables, [a.chart_id for a in user.avoided_charts])
+    
+    try:
+        new_match = create_match(db, user, active_match.game, active_match.playtype, active_match.ladder, active_match.type, active_match.search_elo, rating.selected_tables, [a.chart_id for a in user.avoided_charts], rating.use_collection)
+    except NotEnoughCharts:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Not enough charts found within your requested search parameters.")
+    except ChartNotFoundForRating:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No charts found near your rating in the selected tables.")
 
     pt_gain, pt_loss = calculate_stakes(db, user, new_match)
 

@@ -9,6 +9,7 @@ export default function QuickSetup() {
 
     return (
         <div className="w-7/8 lg:w-1/2 mx-auto">
+            <title>Arcadium | Quick Setup</title>
             <Disclosure>
                 {({ open }) => (
                     <>

@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from app.schemas.chart import ChartDiffOut, ChartOut
 from app.schemas.match import MatchOut
 
 
@@ -18,6 +19,7 @@ class ProfilePlayerRatingOut(BaseModel):
     playtype: str
     ladder: str
     display_rating: float
+    use_collection: bool
     placed: bool
     games_played: int
     wins: int
@@ -67,3 +69,24 @@ class SeedOptionsOut(BaseModel):
 
 class SettingsOut(BaseModel):
     bokutachi_key_hint: str | None = None
+
+class UserCollectionIn(BaseModel):
+    game: str
+    added: list[str]
+    removed: list[str]
+
+class UserCollectionOut(BaseModel):
+    added: int
+    removed: int
+    total: int
+
+class UserCollectionListOut(BaseModel):
+    charts: list[ChartOut]
+    total: int
+
+class CollectionDiffOut(BaseModel):
+    files_scanned: int
+    matched: int
+    unchanged: int
+    added: list[ChartDiffOut]
+    removed: list[ChartDiffOut]

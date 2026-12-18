@@ -30,6 +30,9 @@ export default function UserButton() {
                     <Link className="hover:text-highlight duration-150" to={`/profile/${user?.id}`}>Profile</Link>
                 </MenuItem>
                 <MenuItem>
+                    <Link className="hover:text-highlight duration-150" to={`/collections`}>Collections</Link>
+                </MenuItem>
+                <MenuItem>
                     <Link className="hover:text-highlight duration-150" to={`/settings`}>Settings</Link>
                 </MenuItem>
                 <MenuItem>

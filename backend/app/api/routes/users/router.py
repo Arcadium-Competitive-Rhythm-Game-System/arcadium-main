@@ -1,12 +1,19 @@
-from fastapi import APIRouter, HTTPException, status
+from pathlib import Path
+from typing import Annotated, Literal
+from uuid import uuid4
+
+from fastapi import APIRouter, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import JSONResponse, Response
-from sqlalchemy import func, select
+from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
 
 from app.api.dependencies import CurrentUser, DbSession
 from app.api.routes.users.responses import build_rating_out
-from app.core.constants import SEED_PRESETS
-from app.job.enqueue import enqueue_tachi_seed
+from app.config import settings
+from app.core.constants import MAX_COLLECTION_BYTES, SEED_PRESETS
+from app.job.enqueue import enqueue_job, enqueue_tachi_seed
 from app.logic.ratings import (
     ELO_FLOOR,
     elo_to_sieg,
@@ -14,7 +21,11 @@ from app.logic.ratings import (
     initial_rating,
 )
 from app.models import ChartRating, ChartTableLevel
+from app.models.charts import Chart
+from app.models.users import UserChart
 from app.schemas.auth import UserRatingOut
+from app.schemas.chart import ChartOut
+from app.schemas.job import JobOut
 from app.schemas.match import MatchOut
 from app.schemas.user import (
     BMSProfileOut,
@@ -25,8 +36,12 @@ from app.schemas.user import (
     SeedOptionsOut,
     SettingsOut,
     SetupIn,
+    UserCollectionIn,
+    UserCollectionListOut,
+    UserCollectionOut,
     UserProfileInfoOut,
 )
+from app.services.chart import get_user_total_collection_count
 from app.services.match import (
     SEARCH_WINDOW_START,
     get_active_match_by_userid,
@@ -160,6 +175,11 @@ def get_table_search_counts(db: DbSession, user: CurrentUser, game: str, playtyp
         )
         .group_by(ChartTableLevel.table_icon)
     )
+    
+    if rating.use_collection and get_user_total_collection_count(db, user.id, game) > 0:
+        search = search.where(ChartTableLevel.chart_id.in_(
+            select(UserChart.chart_id).where(UserChart.user_id == user.id, UserChart.game == game)
+        ))
 
     rows = db.execute(search).all()
 
@@ -211,3 +231,140 @@ def get_profile_info(db: DbSession, id: int, game: str, playtype: str, ladder: s
 def get_user_profile_settings(db: DbSession, user: CurrentUser):
     key = user.tachi_api_key
     return SettingsOut(bokutachi_key_hint=f"••••••{key[-4:]}" if key else None)
+
+@router.get("/me/collections/tables", response_model=list[str])
+def get_tables_by_user_collection(db: DbSession, user: CurrentUser, game: str):
+    tables = db.scalars(
+        select(ChartTableLevel.table_icon, func.count(func.distinct(ChartTableLevel.chart_id)).label("count"))
+    .join(UserChart, UserChart.chart_id == ChartTableLevel.chart_id)
+    .where(UserChart.user_id == user.id, UserChart.game == game)
+    .group_by(ChartTableLevel.table_icon)
+    ).all()
+
+    return tables
+
+@router.post("/me/collections/upload", response_model=JobOut)
+def upload_user_collection(db: DbSession, user: CurrentUser, file: UploadFile, game: str = Form(...)):
+    # Creates a temporary file which is stored in /uploads. Gets deleted within the job
+
+    upload_dir = Path(settings.media_dir) / "uploads"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    path = upload_dir / f"{uuid4()}.db"
+
+    size = 0
+    with path.open("wb") as out:
+        while chunk := file.file.read(1024 * 1024):
+            size += len(chunk)
+            if size > MAX_COLLECTION_BYTES:
+                out.close()
+                path.unlink(missing_ok=True)
+                raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "That file is too large.")
+            out.write(chunk)
+
+    job = enqueue_job(db, user.id, "import_collection", {"path": str(path), "game": game})
+    db.commit()
+    return job
+
+@router.post("/me/collections/confirm", response_model=UserCollectionOut)
+def confirm_user_collection_changes(db: DbSession, user: CurrentUser, body: UserCollectionIn):
+    added = set(body.added)
+    removed = set(body.removed)
+
+    if removed:
+        db.execute(delete(UserChart).where(
+            UserChart.user_id == user.id,
+            UserChart.game == body.game,
+            UserChart.chart_id.in_(removed)
+        ))
+        
+    inserted_ids: list[int] = []
+
+    if added:
+        valid = set(db.scalars(select(Chart.chart_id).where(Chart.chart_id.in_(added))))
+
+        if valid:
+            inserted_ids = list(db.scalars(
+                pg_insert(UserChart)
+                .values([{"user_id": user.id, "game": body.game, "chart_id": c} for c in valid]).on_conflict_do_nothing(index_elements=["user_id", "chart_id"])
+                .returning(UserChart.chart_id)
+            ))
+
+    total = get_user_total_collection_count(db, user.id, body.game)
+
+    db.commit()
+
+    return UserCollectionOut(added=len(inserted_ids), removed=len(removed), total=total)
+
+@router.get("/me/collections/list", response_model=UserCollectionListOut)
+def list_collection(
+    db: DbSession, 
+    user: CurrentUser, 
+    game: str, 
+    table: str | None = None,
+    search: str | None = None,
+    sort: str | None = None,
+    sort_dir: Literal["asc", "desc"] = "asc",
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    min: Annotated[int, Query(ge=0, le=5000)] | None = None,
+    max: Annotated[int, Query(ge=0, le=5000)] | None = None
+    ):
+    stmt = (
+        select(Chart)
+        .join(UserChart, UserChart.chart_id == Chart.chart_id)
+        .where(UserChart.game == game, UserChart.user_id == user.id)
+        .limit(limit)
+        .offset(offset)
+        .options(selectinload(Chart.ratings), selectinload(Chart.table_levels))
+    )
+
+    if table:
+        stmt = stmt.outerjoin(
+            ChartTableLevel,
+            ChartTableLevel.chart_id == Chart.chart_id
+        ).where(ChartTableLevel.table_icon == table)
+
+    if search:
+        stripped_search = search.strip()
+
+        if stripped_search != "":
+            stmt = stmt.where(or_(Chart.title.icontains(stripped_search, autoescape=True), Chart.artist.icontains(stripped_search, autoescape=True), Chart.subtitle.icontains(stripped_search, autoescape=True)))
+
+    if sort:
+        stmt = stmt.outerjoin(
+            ChartRating, 
+            and_(Chart.chart_id == ChartRating.chart_id, ChartRating.ladder == sort)
+            )
+
+        if min is not None:
+            stmt = stmt.where(ChartRating.rating >= min)
+
+        if max is not None:
+            stmt = stmt.where(ChartRating.rating <= max)
+        
+        stmt = stmt.order_by(
+                ChartRating.rating.desc().nulls_last() if sort_dir == "desc" else ChartRating.rating.asc().nulls_first(), Chart.chart_id
+            )
+    else:
+        stmt = stmt.order_by(Chart.title.desc() if sort_dir == "desc" else Chart.title.asc(), Chart.chart_id)
+
+    charts = db.scalars(stmt).all()
+
+    total = get_user_total_collection_count(db, user.id, game)
+
+    return UserCollectionListOut(charts=[ChartOut.model_validate(c) for c in charts], total=total)
+
+@router.put("/me/update-collection-prefs/{game}/{playtype}/{ladder}/{collection_pref}")
+def update_collection_prefs(db: DbSession, user: CurrentUser, collection_pref: bool, ladder: str, game: str, playtype: str):
+    player_rating = get_player_rating(db, user.id, game, playtype, ladder)
+    
+    if player_rating is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Player rating for this user not found.")
+    
+    player_rating.use_collection = collection_pref
+    
+    db.commit()
+    
+    return {
+        "msg": f"Collection updated to {collection_pref} for user {user.username}"
+    }

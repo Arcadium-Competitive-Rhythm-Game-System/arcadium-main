@@ -139,6 +139,7 @@ export default function MatchPage() {
 
     return (
         <div className="w-full flex-1 flex flex-col">
+            <title>{`Arcadium | Match ${match.id}`}</title>
             {
                 match.player_display_after ?             
                 <MatchResultsDialog

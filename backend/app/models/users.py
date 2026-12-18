@@ -9,6 +9,7 @@ from sqlalchemy import (
     Index,
     String,
     UniqueConstraint,
+    false,
     func,
     text,
 )
@@ -121,6 +122,7 @@ class PlayerRating(Base):
     ladder: Mapped[str] = mapped_column(String(8), primary_key=True)
 
     selected_tables: Mapped[list[str]] = mapped_column(ARRAY(String), server_default="{}")
+    use_collection: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     rating: Mapped[float] = mapped_column(default=850)
     rd: Mapped[float] = mapped_column(default=300)
@@ -148,3 +150,11 @@ class UserAvoidedChart(Base):
     )
     user: Mapped["User"] = relationship(back_populates="avoided_charts")
     chart: Mapped["Chart"] = relationship()
+
+# Handles collections of charts a user owns via uploading a song database file. Tagged by game.
+class UserChart(Base):
+    __tablename__ = "user_charts"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    chart_id: Mapped[int] = mapped_column(ForeignKey("charts.chart_id", ondelete="CASCADE"), primary_key=True)
+    game: Mapped[str] = mapped_column(String(16), index=True)
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

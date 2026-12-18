@@ -43,6 +43,7 @@ export default function ResetPage() {
 
     return (
         <div className="w-7/8 lg:w-1/4 flex flex-col mx-auto mt-5">
+            <title>Arcadium | Reset Your Password</title>
             <p className="text-lg font-archivo tracking-[0.2em] text-subtext">Reset Your Password</p>
 
             {
