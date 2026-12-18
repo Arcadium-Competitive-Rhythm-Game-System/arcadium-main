@@ -289,7 +289,7 @@ def confirm_user_collection_changes(db: DbSession, user: CurrentUser, body: User
                 .returning(UserChart.chart_id)
             ))
 
-    total = get_user_total_collection_count(db, user, body.game)
+    total = get_user_total_collection_count(db, user.id, body.game)
 
     db.commit()
 
@@ -350,7 +350,7 @@ def list_collection(
 
     charts = db.scalars(stmt).all()
 
-    total = get_user_total_collection_count(db, user, game)
+    total = get_user_total_collection_count(db, user.id, game)
 
     return UserCollectionListOut(charts=[ChartOut.model_validate(c) for c in charts], total=total)
 

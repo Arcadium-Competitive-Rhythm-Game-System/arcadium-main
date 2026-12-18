@@ -18,6 +18,7 @@ export interface UserRating {
     wins: number;
     losses: number; 
     use_collection: boolean;
+    collection_count: number;
     selected_tables: string[];
 }
 

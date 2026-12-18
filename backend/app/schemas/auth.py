@@ -62,6 +62,7 @@ class UserRatingOut(BaseModel):
     wins: int
     losses: int
     use_collection: bool
+    collection_count: int
     selected_tables: list[str]
 
 class UserOut(BaseModel):

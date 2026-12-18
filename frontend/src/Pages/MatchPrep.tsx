@@ -1,7 +1,7 @@
 import { Checkbox, Field, Input, Label, Radio, RadioGroup } from "@headlessui/react";
 import { Check, Podium } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import ArcButton from "../Components/General/ArcButton";
 import ForegroundCard from "../Components/General/ForegroundCard";
 import LoadingSpinner from "../Components/General/LoadingSpinner";
@@ -199,12 +199,12 @@ export default function MatchPrep() {
     const updateUseCollection = (collection: boolean) => {
 
         api(`/users/me/update-collection-prefs/${game}/${playtype}/${ladder}/${collection}`, { method: "PUT" })
-        .then(() => {
-            setUseCollection(collection)
-        })
-        .catch(err => {
-            setError(err instanceof Error ? err.message : "Could not set collection preferences.");
-        })
+            .then(() => {
+                setUseCollection(collection)
+            })
+            .catch(err => {
+                setError(err instanceof Error ? err.message : "Could not set collection preferences.");
+            })
     }
 
     useEffect(() => {
@@ -230,18 +230,22 @@ export default function MatchPrep() {
                         <p className="font-archivo text-subtext uppercase tracking-[0.2em]">{games[game]} {playtypeCorrect[playtype]} &middot; {ladderCorrect[ladder]}</p>
                         <h1 className="font-extrabold text-4xl tracking-[0.2em] mt-3 mb-3">Choose Your Tables</h1>
                     </div>
-                    <ForegroundCard>
-                        <Field className="flex flex-row gap-3 items-center">
-                            <Checkbox
-                                checked={useCollection}
-                                onChange={updateUseCollection}
-                                className="group size-5 rounded-sm bg-background border border-zinc-600 flex items-center justify-center cursor-pointer data-checked:bg-highlight data-checked:border-highlight data-focus:ring-1 data-focus:ring-highlight duration-150"
-                            >
-                                <Check className="size-3.5 opacity-0 group-data-checked:opacity-100" />
-                            </Checkbox>
-                            <Label><p className="text-lg font-archivo tracking-widest select-none">Use your collection</p> <p className="text-subtext text-md select-none">You will only get songs you own.</p></Label>
-                        </Field>
-                    </ForegroundCard>
+                    {
+                        rating?.collection_count == 0 ?
+                            <Link to="/upload-collection"><ArcButton>Upload BMS Collection</ArcButton></Link>
+                            : <ForegroundCard>
+                                <Field className="flex flex-row gap-3 items-center">
+                                    <Checkbox
+                                        checked={useCollection}
+                                        onChange={updateUseCollection}
+                                        className="group size-5 rounded-sm bg-background border border-zinc-600 flex items-center justify-center cursor-pointer data-checked:bg-highlight data-checked:border-highlight data-focus:ring-1 data-focus:ring-highlight duration-150"
+                                    >
+                                        <Check className="size-3.5 opacity-0 group-data-checked:opacity-100" />
+                                    </Checkbox>
+                                    <Label><p className="text-lg font-archivo tracking-widest select-none">Use your collection</p> <p className="text-subtext text-md select-none">You will only get songs you own.</p></Label>
+                                </Field>
+                            </ForegroundCard>
+                    }
 
                 </div>
 
