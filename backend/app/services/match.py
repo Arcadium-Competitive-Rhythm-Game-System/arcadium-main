@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import func, select
 from sqlalchemy import update as sqlUpdate
 from sqlalchemy.orm import Session
 
@@ -25,6 +25,7 @@ from app.logic.match import choose_best_score
 from app.logic.ratings import ELO_FLOOR
 from app.models import Chart, ChartRating, ChartTableLevel, Match, PlayerRating, User
 from app.models.users import UserChart
+from app.services.chart import get_user_total_collection_count
 from app.services.rating import get_chart_rating, get_player_rating, seed_player_rating
 from app.services.streaks import effective_rd
 from app.services.tachi import get_recent_scores, score_from_tachi, score_time
@@ -90,6 +91,8 @@ def create_match(
 
     if match_type == MatchType.CASUAL and elo is not None:
         search_rating = elo
+        
+    collection = collection and get_user_total_collection_count(db, user.id, game) > 0
         
     available = db.scalar(select(func.count()).select_from(Chart).join(ChartRating).where(*chart_pool_filters(
         ladder,

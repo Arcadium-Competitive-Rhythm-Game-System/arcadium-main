@@ -2,6 +2,7 @@ import sqlite3
 
 from app.core.errors import UnsupportedCollection
 
+
 # Reads the bms hashes (md5s) from an uploaded song database file
 def read_bms_hashes(path: str) -> set[str]:
     con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)

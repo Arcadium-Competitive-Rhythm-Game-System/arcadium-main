@@ -9,6 +9,7 @@ from app.logic.ratings import ELO_FLOOR
 from app.models import Chart, ChartRating, ChartTableLevel
 from app.models.users import UserChart
 from app.schemas.chart import ChartOut
+from app.services.chart import get_user_total_collection_count
 from app.services.match import SEARCH_WINDOW_START
 from app.services.rating import get_player_rating
 
@@ -62,6 +63,8 @@ def get_table_search_counts(db: DbSession, user: CurrentUser, elo: int, game: st
         )
         .group_by(ChartTableLevel.table_icon)
     )
+    
+    use_collection = use_collection and get_user_total_collection_count(db, user.id, game) > 0
     
     if use_collection:
         search = search.where(ChartTableLevel.chart_id.in_(

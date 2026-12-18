@@ -3,11 +3,18 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import HTMLResponse
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.api.dependencies import AdminUser, CurrentUser, DbSession
 from app.core.enums import CancelReason, MatchStatus, MatchType
-from app.core.errors import ChartNotFoundForRating, InvalidTables, MatchNotFound, NotEnoughCharts, RollbackError, SeedPending
+from app.core.errors import (
+    ChartNotFoundForRating,
+    InvalidTables,
+    MatchNotFound,
+    NotEnoughCharts,
+    RollbackError,
+    SeedPending,
+)
 from app.job.enqueue import (
     enqueue_match_cleanup,
     enqueue_match_forfeit,

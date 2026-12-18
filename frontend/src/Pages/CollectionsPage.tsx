@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from "react"
-import { useAuth } from "../hooks/useAuth";
-import type { UserCollectionList } from "../util/NetworkModels";
 import { Button, Input, Listbox, ListboxButton, ListboxOption, ListboxOptions } from "@headlessui/react";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, LoaderCircle, Search } from "lucide-react";
-import { api, cn } from "../util/helpers";
-import ForegroundCard from "../Components/General/ForegroundCard";
-import { ladder as ladderNames } from "../util/dictionaryCorrections";
-import ArcButton from "../Components/General/ArcButton";
-import { useDebounce } from "../hooks/useDebounce";
+import { ChevronDown, ChevronUp, LoaderCircle, Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import ArcButton from "../Components/General/ArcButton";
+import ForegroundCard from "../Components/General/ForegroundCard";
+import { useAuth } from "../hooks/useAuth";
+import { useDebounce } from "../hooks/useDebounce";
+import { ladder as ladderNames } from "../util/dictionaryCorrections";
+import { api } from "../util/helpers";
+import type { UserCollectionList } from "../util/NetworkModels";
 
 type Ladder = "ec" | "hc";
 type sort = "asc" | "desc";
@@ -17,13 +17,13 @@ const LADDERS: Ladder[] = ["ec", "hc"];
 const PAGE_SIZE = 50;
 
 export default function CollectionsPage() {
-    const { user, loading } = useAuth();
+    const { loading } = useAuth();
 
     const [collection, setCollection] = useState<UserCollectionList>();
     const [tables, setTables] = useState<string[]>([]);
 
     const [hasMore, setHasMore] = useState<boolean>(false);
-    const [error, setError] = useState<string>();
+    const [_error, setError] = useState<string>();
     const [loadingInitial, setLoadingInitial] = useState<boolean>(true);
     const [loadingMore, setLoadingMore] = useState<boolean>(false);
 

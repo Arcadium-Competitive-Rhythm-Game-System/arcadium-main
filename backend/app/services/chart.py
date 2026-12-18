@@ -3,7 +3,7 @@
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models.users import User, UserChart
+from app.models.users import UserChart
 
 
 def get_user_total_collection_count(db: Session, user_id: int, game: str) -> int:

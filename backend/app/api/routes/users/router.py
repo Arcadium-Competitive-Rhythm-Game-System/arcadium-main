@@ -5,8 +5,8 @@ from uuid import uuid4
 from fastapi import APIRouter, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import and_, delete, func, or_, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from app.api.dependencies import CurrentUser, DbSession
@@ -176,7 +176,7 @@ def get_table_search_counts(db: DbSession, user: CurrentUser, game: str, playtyp
         .group_by(ChartTableLevel.table_icon)
     )
     
-    if rating.use_collection:
+    if rating.use_collection and get_user_total_collection_count(db, user.id, game) > 0:
         search = search.where(ChartTableLevel.chart_id.in_(
             select(UserChart.chart_id).where(UserChart.user_id == user.id, UserChart.game == game)
         ))

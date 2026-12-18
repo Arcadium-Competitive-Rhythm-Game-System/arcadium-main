@@ -8,9 +8,9 @@ from app.models.users import (
     PlayerRating,
     User,
     UserAvoidedChart,
+    UserChart,
     UserIdentity,
     UserSession,
-    UserChart
 )
 
 __all__ = [
@@ -26,7 +26,7 @@ __all__ = [
     "Token",
     "User",
     "UserAvoidedChart",
+    "UserChart",
     "UserIdentity",
-    "UserSession",
-    "UserChart"
+    "UserSession"
     ]

@@ -1,6 +1,6 @@
-import type { Job,  Match, UserRating } from "./NetworkModels";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import type { Job, Match, UserRating } from "./NetworkModels";
 
 function errorMessage(body: any, fallback: string): string {
     const detail = body?.detail;
@@ -181,5 +181,3 @@ export function returnSieglinde(unified: number) {
     "number": number
   }
 }
-
-const COLLECTION_GAMES = ["bms"];
